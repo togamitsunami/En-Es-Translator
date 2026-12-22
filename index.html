@@ -172,9 +172,19 @@
 </head>
 <body>
   <!-- Header -->
-  <header class="flex items-center justify-between px-1 pt-1 pb-0.5 w-full max-w-2xl mx-auto">
-    <div class="font-bold text-base tracking-tight text-white">EN ↔ ES Field Translator</div>
-    <div id="status" class="badge">Models Not Loaded</div>
+  <header class="flex items-center justify-between px-1 pt-1 pb-0.5 w-full max-w-2xl mx-auto gap-2">
+    <div class="font-bold text-base tracking-tight text-white truncate">EN ↔ ES Field Translator</div>
+    <div class="flex items-center gap-1.5 shrink-0">
+      <button
+        id="update-btn"
+        type="button"
+        title="Pull latest UI version from server (keeps cached offline AI models intact)"
+        class="px-2.5 py-1 rounded-full bg-[#151c28] hover:bg-slate-800 active:scale-95 border border-white/10 text-slate-300 hover:text-white text-xs font-semibold transition cursor-pointer disabled:opacity-50"
+      >
+        ↻ Update
+      </button>
+      <div id="status" class="badge">Models Not Loaded</div>
+    </div>
   </header>
 
   <!-- Progress Bar & Model Download Button -->
@@ -241,6 +251,7 @@
     env.useBrowserCache = true;
 
     const statusEl = document.getElementById('status');
+    const updateBtn = document.getElementById('update-btn');
     const setupBtn = document.getElementById('setup-btn');
     const pwrap = document.getElementById('pwrap');
     const pbar = document.getElementById('pbar');
@@ -276,6 +287,48 @@
       noticeBox.textContent = '';
       noticeBox.classList.add('hidden');
     }
+
+    /**
+     * Pull the latest UI version using a cache-busting reload.
+     * Clears any Service Worker HTML shell caches while leaving cached
+     * Hugging Face / Transformers.js offline AI models untouched.
+     */
+    async function pullLatestVersion() {
+      updateBtn.disabled = true;
+      updateBtn.textContent = 'Refreshing…';
+      showNotice(
+        'Pulling latest version from server… Your cached offline AI models remain intact.'
+      );
+
+      try {
+        // If any service workers exist, ask them to check for updates and clear non-model caches
+        if ('serviceWorker' in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map((r) => r.update().catch(() => {})));
+        }
+        if ('caches' in window) {
+          const keys = await caches.keys();
+          // Preserve Transformers.js / Hugging Face model caches
+          const shellKeys = keys.filter(
+            (k) =>
+              !k.toLowerCase().includes('transformers') &&
+              !k.toLowerCase().includes('huggingface') &&
+              !k.toLowerCase().includes('onnx')
+          );
+          await Promise.all(shellKeys.map((k) => caches.delete(k).catch(() => {})));
+        }
+
+        // Navigate with a timestamp query param to bypass HTTP/GitHub Pages cache
+        const url = new URL(window.location.href);
+        url.searchParams.set('v', Date.now().toString());
+        window.location.replace(url.toString());
+      } catch (err) {
+        console.warn('Cache-busting update fallback:', err);
+        window.location.reload();
+      }
+    }
+
+    updateBtn.addEventListener('click', pullLatestVersion);
 
     /**
      * Detect WebGPU if available, otherwise fall back cleanly to WASM.
