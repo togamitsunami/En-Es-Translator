@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>EN ↔ ES Field Translator</title>
+  <!-- Load Tailwind CSS for responsive layout utilities -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --card: #151c28;
+      --text: #f3f6fc;
+      --muted: #8ea0b8;
+      --en: #2563eb;
+      --en-active: #1d4ed8;
+      --es: #d97706;
+      --es-active: #b45309;
+      --ok: #10b981;
+      --warn: #f59e0b;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    body {
+      margin: 0;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100dvh;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      padding: max(env(safe-area-inset-top), 12px) 12px max(env(safe-area-inset-bottom), 12px) 12px;
+      gap: 10px;
+      overflow: hidden;
+    }
+
+    /* Status badge states */
+    .badge {
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--card);
+      color: var(--muted);
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      font-size: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      transition: all 0.2s ease;
+    }
+    .badge.ready {
+      color: #34d399;
+      border-color: #065f46;
+      background: rgba(16, 185, 129, 0.12);
+    }
+    .badge.loading {
+      color: #fbbf24;
+      border-color: #78350f;
+      background: rgba(245, 158, 11, 0.12);
+    }
+    .badge.error {
+      color: #f87171;
+      border-color: #7f1d1d;
+      background: rgba(239, 68, 68, 0.12);
+    }
+
+    /* Main translation card */
+    #display {
+      flex: 1;
+      background: var(--card);
+      border-radius: 20px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 14px;
+      overflow-y: auto;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .source-text {
+      font-size: clamp(16px, 4vw, 20px);
+      color: var(--muted);
+      line-height: 1.35;
+      text-align: center;
+    }
+
+    .target-text {
+      font-size: clamp(24px, 6vw, 34px);
+      font-weight: 800;
+      line-height: 1.2;
+      color: #ffffff;
+      text-align: center;
+      word-break: break-word;
+    }
+
+    .hint {
+      text-align: center;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.4;
+    }
+
+    /* Progress bar */
+    .progress-wrap {
+      width: 100%;
+      height: 8px;
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 999px;
+      overflow: hidden;
+      display: none;
+    }
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #10b981, #34d399);
+      transition: width 0.2s ease;
+    }
+
+    /* Giant split-screen PTT buttons */
+    .ptt {
+      border: none;
+      border-radius: 22px;
+      color: #fff;
+      font-size: clamp(18px, 4.5vw, 22px);
+      font-weight: 800;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      touch-action: none;
+      cursor: pointer;
+      transition: transform 0.08s ease, filter 0.1s ease, box-shadow 0.1s ease;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+    }
+    .ptt span {
+      font-size: 11px;
+      font-weight: 700;
+      opacity: 0.9;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    #btn-en {
+      background: linear-gradient(180deg, #3b82f6 0%, var(--en) 100%);
+    }
+    #btn-es {
+      background: linear-gradient(180deg, #f59e0b 0%, var(--es) 100%);
+    }
+    .ptt.recording {
+      transform: scale(0.96);
+      filter: brightness(1.16);
+      box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.38);
+    }
+    .ptt:disabled {
+      opacity: 0.35;
+      filter: grayscale(0.5);
+      cursor: not-allowed;
+    }
+  </style>
+</head>
+<body>
+  <!-- Header -->
+  <header class="flex items-center justify-between px-1 pt-1 pb-0.5 w-full max-w-2xl mx-auto">
+    <div class="font-bold text-base tracking-tight text-white">EN ↔ ES Field Translator</div>
+    <div id="status" class="badge">Models Not Loaded</div>
+  </header>
+
+  <!-- Progress Bar & Model Download Button -->
+  <div class="w-full max-w-2xl mx-auto flex flex-col gap-2">
+    <div class="progress-wrap" id="pwrap">
+      <div class="progress-bar" id="pbar"></div>
+    </div>
+    <button
+      id="setup-btn"
+      class="w-full py-3.5 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] text-emerald-950 font-bold text-base shadow-lg transition cursor-pointer disabled:opacity-60 disabled:cursor-default"
+    >
+      Download Offline Models (~250 MB)
+    </button>
+  </div>
+
+  <!-- Main Translation Display Card -->
+  <main id="display" class="w-full max-w-2xl mx-auto">
+    <div class="source-text" id="src-out"></div>
+    <div class="target-text" id="tgt-out">Tap "Download Offline Models" while on Wi-Fi first.</div>
+    <div class="hint" id="hint">Once cached, works 100% offline with zero cell signal.</div>
+  </main>
+
+  <!-- Inline Error / Notice Banner (never uses alert()) -->
+  <div
+    id="notice-box"
+    class="hidden w-full max-w-2xl mx-auto px-3.5 py-2.5 rounded-xl bg-amber-950/80 border border-amber-600/50 text-amber-200 text-xs leading-relaxed"
+  ></div>
+
+  <!-- Sub-row Controls -->
+  <div class="flex items-center justify-between gap-2 w-full max-w-2xl mx-auto">
+    <button
+      id="replay-btn"
+      disabled
+      class="flex-1 py-2.5 px-3 rounded-xl bg-[#151c28] border border-white/10 text-sm font-semibold text-slate-100 hover:bg-slate-800 active:scale-95 transition disabled:opacity-40 disabled:cursor-not-allowed"
+    >
+      🔊 Replay
+    </button>
+    <button
+      id="flip-btn"
+      class="flex-1 py-2.5 px-3 rounded-xl bg-[#151c28] border border-white/10 text-sm font-semibold text-slate-100 hover:bg-slate-800 active:scale-95 transition"
+    >
+      ↕ Flip Text (Show Other)
+    </button>
+  </div>
+
+  <!-- Giant Split-Screen Push-to-Talk (PTT) Buttons -->
+  <div class="grid grid-cols-2 gap-2.5 h-40 pb-1 w-full max-w-2xl mx-auto">
+    <button id="btn-en" class="ptt" disabled>
+      ENGLISH
+      <span>Hold to Speak → ES</span>
+    </button>
+    <button id="btn-es" class="ptt" disabled>
+      ESPAÑOL
+      <span>Mantén → EN</span>
+    </button>
+  </div>
+
+  <!-- Offline ML Pipeline via Transformers.js -->
+  <script type="module">
+    import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.0';
+
+    // Always use remote CDN fetch on first download and persist in browser cache
+    env.allowLocalModels = false;
+    env.useBrowserCache = true;
+
+    const statusEl = document.getElementById('status');
+    const setupBtn = document.getElementById('setup-btn');
+    const pwrap = document.getElementById('pwrap');
+    const pbar = document.getElementById('pbar');
+    const srcOut = document.getElementById('src-out');
+    const tgtOut = document.getElementById('tgt-out');
+    const hintEl = document.getElementById('hint');
+    const noticeBox = document.getElementById('notice-box');
+    const btnEn = document.getElementById('btn-en');
+    const btnEs = document.getElementById('btn-es');
+    const replayBtn = document.getElementById('replay-btn');
+    const flipBtn = document.getElementById('flip-btn');
+    const displayEl = document.getElementById('display');
+
+    let asr = null;
+    let enToEs = null;
+    let esToEn = null;
+    let lastSpoken = { text: '', lang: 'es-ES' };
+    let flipped = false;
+
+    let mediaRecorder = null;
+    let audioChunks = [];
+    let activeDir = null;
+
+    /**
+     * Show a non-blocking inline notice (safe for sandboxed iframes).
+     */
+    function showNotice(msg) {
+      noticeBox.textContent = msg;
+      noticeBox.classList.remove('hidden');
+    }
+
+    function clearNotice() {
+      noticeBox.textContent = '';
+      noticeBox.classList.add('hidden');
+    }
+
+    /**
+     * Detect WebGPU if available, otherwise fall back cleanly to WASM.
+     */
+    async function pickDevice() {
+      if (navigator.gpu) {
+        try {
+          const adapter = await navigator.gpu.requestAdapter();
+          if (adapter) return 'webgpu';
+        } catch (e) {
+          console.warn('WebGPU unavailable, falling back to WASM:', e);
+        }
+      }
+      return 'wasm';
+    }
+
+    /**
+     * Update the progress bar and status hint text.
+     */
+    function setProgress(pct, label) {
+      pwrap.style.display = 'block';
+      pbar.style.width = `${Math.min(100, Math.round(pct))}%`;
+      if (label) hintEl.textContent = label;
+    }
+
+    /**
+     * Download and initialize all 3 quantized ONNX models sequentially.
+     */
+    async function loadModels() {
+      clearNotice();
+      setupBtn.disabled = true;
+      statusEl.className = 'badge loading';
+      statusEl.textContent = 'Downloading…';
+      tgtOut.textContent = 'Caching offline models…';
+
+      try {
+        const device = await pickDevice();
+        const progressCb = (p) => {
+          if (p.status === 'progress' && p.total) {
+            const pct = (p.loaded / p.total) * 100;
+            setProgress(pct, `Caching ${p.file} (${Math.round(pct)}%)`);
+          }
+        };
+
+        // 1. Speech-to-Text (Whisper Tiny)
+        hintEl.textContent = '1/3 Loading Speech Recognition (Whisper Tiny)…';
+        asr = await pipeline('automatic-speech-recognition', 'onnx-community/whisper-tiny', {
+          device,
+          dtype: device === 'webgpu' ? 'fp32' : 'q8',
+          progress_callback: progressCb,
+        });
+
+        // 2. English -> Spanish Translation
+        hintEl.textContent = '2/3 Loading English → Spanish model…';
+        enToEs = await pipeline('translation', 'Xenova/opus-mt-en-es', {
+          device: 'wasm',
+          progress_callback: progressCb,
+        });
+
+        // 3. Spanish -> English Translation
+        hintEl.textContent = '3/3 Loading Spanish → English model…';
+        esToEn = await pipeline('translation', 'Xenova/opus-mt-es-en', {
+          device: 'wasm',
+          progress_callback: progressCb,
+        });
+
+        pwrap.style.display = 'none';
+        setupBtn.style.display = 'none';
+        statusEl.className = 'badge ready';
+        statusEl.textContent = `Offline Ready (${device.toUpperCase()})`;
+        srcOut.textContent = '';
+        tgtOut.textContent = 'Ready.';
+        hintEl.textContent = 'Hold ENGLISH or ESPAÑOL below to translate.';
+        btnEn.disabled = false;
+        btnEs.disabled = false;
+      } catch (err) {
+        console.error('Model load error:', err);
+        statusEl.className = 'badge error';
+        statusEl.textContent = 'Load Failed';
+        tgtOut.textContent = 'Could not load models.';
+        hintEl.textContent = err?.message || 'Unknown error during model download.';
+        showNotice(
+          'Sandboxed previews or strict network/storage policies can block large Hugging Face model downloads. If this fails here, host the file on HTTPS (e.g., GitHub Pages) to run and cache locally.'
+        );
+        setupBtn.disabled = false;
+      }
+    }
+
+    setupBtn.addEventListener('click', loadModels);
+
+    /**
+     * Rotate display card 180 degrees so someone across from you can read it.
+     */
+    flipBtn.addEventListener('click', () => {
+      flipped = !flipped;
+      displayEl.style.transform = flipped ? 'rotate(180deg)' : 'none';
+    });
+
+    /**
+     * Speak text out loud using the browser's built-in SpeechSynthesis.
+     */
+    function speakText(text, langCode) {
+      if (!('speechSynthesis' in window) || !text) return;
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = langCode;
+        const voices = window.speechSynthesis.getVoices();
+        const match = voices.find((v) =>
+          v.lang.toLowerCase().startsWith(langCode.slice(0, 2))
+        );
+        if (match) utter.voice = match;
+        utter.rate = 0.98;
+        window.speechSynthesis.speak(utter);
+      } catch (err) {
+        console.warn('Speech synthesis error:', err);
+      }
+    }
+
+    replayBtn.addEventListener('click', () => {
+      speakText(lastSpoken.text, lastSpoken.lang);
+    });
+
+    /**
+     * Convert recorded audio Blob to a 16kHz mono Float32Array for Whisper.
+     */
+    async function blobToFloat32(blob) {
+      const arrayBuf = await blob.arrayBuffer();
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      const audioCtx = new AudioCtx({ sampleRate: 16000 });
+      try {
+        const decoded = await audioCtx.decodeAudioData(arrayBuf);
+        const raw = decoded.getChannelData(0);
+        if (decoded.sampleRate === 16000) return raw;
+        const ratio = decoded.sampleRate / 16000;
+        const out = new Float32Array(Math.floor(raw.length / ratio));
+        for (let i = 0; i < out.length; i++) {
+          out[i] = raw[Math.floor(i * ratio)];
+        }
+        return out;
+      } finally {
+        audioCtx.close().catch(() => {});
+      }
+    }
+
+    /**
+     * Run full offline STT -> Translate -> TTS pipeline.
+     */
+    async function processAudio(blob, direction) {
+      statusEl.className = 'badge loading';
+      statusEl.textContent = 'Translating…';
+      hintEl.textContent = 'Running locally on device…';
+
+      try {
+        const audio = await blobToFloat32(blob);
+        const srcLang = direction === 'en-es' ? 'english' : 'spanish';
+
+        // 1. Speech-to-Text
+        const sttRes = await asr(audio, { language: srcLang, task: 'transcribe' });
+        const spoken = (sttRes?.text || '').trim();
+        if (!spoken) {
+          hintEl.textContent = 'No speech detected. Hold and speak closer to the mic.';
+          statusEl.className = 'badge ready';
+          statusEl.textContent = 'Offline Ready';
+          return;
+        }
+        srcOut.textContent = spoken;
+
+        // 2. Translate
+        const translator = direction === 'en-es' ? enToEs : esToEn;
+        const trRes = await translator(spoken);
+        const translated = (trRes?.[0]?.translation_text || '').trim();
+        tgtOut.textContent = translated || '(No translation returned)';
+
+        // 3. Speak
+        const targetLang = direction === 'en-es' ? 'es-MX' : 'en-US';
+        lastSpoken = { text: translated, lang: targetLang };
+        replayBtn.disabled = !translated;
+        if (translated) speakText(translated, targetLang);
+
+        hintEl.textContent =
+          direction === 'en-es' ? 'Translated to Spanish' : 'Translated to English';
+        statusEl.className = 'badge ready';
+        statusEl.textContent = 'Offline Ready';
+      } catch (err) {
+        console.error('Translation pipeline error:', err);
+        hintEl.textContent = 'Error: ' + (err?.message || 'Processing failed.');
+        statusEl.className = 'badge ready';
+        statusEl.textContent = 'Offline Ready';
+      }
+    }
+
+    /**
+     * Start capturing microphone audio on pointerdown.
+     */
+    async function startRecording(dir, btn) {
+      if (!asr || !enToEs || !esToEn) return;
+      if (mediaRecorder && mediaRecorder.state === 'recording') return;
+      clearNotice();
+      activeDir = dir;
+      audioChunks = [];
+      btn.classList.add('recording');
+      hintEl.textContent = 'Listening… Release to translate';
+
+      try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          throw new Error('Microphone API unavailable in this browser/iframe context.');
+        }
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        mediaRecorder = new MediaRecorder(stream);
+        mediaRecorder.ondataavailable = (e) => {
+          if (e.data.size > 0) audioChunks.push(e.data);
+        };
+        mediaRecorder.onstop = () => {
+          stream.getTracks().forEach((t) => t.stop());
+          const blob = new Blob(audioChunks, {
+            type: mediaRecorder.mimeType || 'audio/webm',
+          });
+          processAudio(blob, activeDir);
+        };
+        mediaRecorder.start();
+      } catch (err) {
+        console.error('Mic error:', err);
+        btn.classList.remove('recording');
+        hintEl.textContent = 'Microphone access blocked.';
+        showNotice(
+          `Mic error: ${err?.message || 'Permission denied'}. Inside a sandboxed preview, microphone permissions may be restricted by the iframe policy.`
+        );
+      }
+    }
+
+    /**
+     * Stop capturing audio on pointerup/pointercancel.
+     */
+    function stopRecording(btn) {
+      btn.classList.remove('recording');
+      if (mediaRecorder && mediaRecorder.state === 'recording') {
+        mediaRecorder.stop();
+      }
+    }
+
+    // Bind pointer events for both touch and mouse
+    for (const [btn, dir] of [
+      [btnEn, 'en-es'],
+      [btnEs, 'es-en'],
+    ]) {
+      btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        startRecording(dir, btn);
+      });
+      btn.addEventListener('pointerup', (e) => {
+        e.preventDefault();
+        stopRecording(btn);
+      });
+      btn.addEventListener('pointercancel', () => stopRecording(btn));
+      btn.addEventListener('pointerleave', () => {
+        if (mediaRecorder && mediaRecorder.state === 'recording') {
+          stopRecording(btn);
+        }
+      });
+    }
+  </script>
+</body>
+</html>
