@@ -28,6 +28,8 @@
     * {
       box-sizing: border-box;
       -webkit-tap-highlight-color: transparent;
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
       user-select: none;
     }
 
@@ -45,6 +47,13 @@
       overflow: hidden;
     }
 
+    /* Allow text selection inside the debug log */
+    #debug-log {
+      -webkit-user-select: text;
+      user-select: text;
+      -webkit-touch-callout: default;
+    }
+
     /* Status badge states */
     .badge {
       padding: 4px 10px;
@@ -53,9 +62,10 @@
       color: var(--muted);
       font-weight: 600;
       letter-spacing: 0.02em;
-      font-size: 12px;
+      font-size: 11px;
       border: 1px solid rgba(255, 255, 255, 0.08);
       transition: all 0.2s ease;
+      white-space: nowrap;
     }
     .badge.ready {
       color: #34d399;
@@ -66,6 +76,11 @@
       color: #fbbf24;
       border-color: #78350f;
       background: rgba(245, 158, 11, 0.12);
+    }
+    .badge.demo {
+      color: #c4b5fd;
+      border-color: #5b21b6;
+      background: rgba(139, 92, 246, 0.15);
     }
     .badge.error {
       color: #f87171;
@@ -78,15 +93,16 @@
       flex: 1;
       background: var(--card);
       border-radius: 20px;
-      padding: 20px;
+      padding: 18px 20px;
       display: flex;
       flex-direction: column;
       justify-content: center;
-      gap: 14px;
+      gap: 12px;
       overflow-y: auto;
       border: 1px solid rgba(255, 255, 255, 0.06);
       box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
       transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+      min-height: 120px;
     }
 
     .source-text {
@@ -128,8 +144,9 @@
       transition: width 0.2s ease;
     }
 
-    /* Giant split-screen PTT buttons */
+    /* Tall split-screen PTT buttons (180px height, iOS long-press safe) */
     .ptt {
+      height: 180px;
       border: none;
       border-radius: 22px;
       color: #fff;
@@ -141,14 +158,23 @@
       justify-content: center;
       gap: 6px;
       touch-action: none;
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
       cursor: pointer;
       transition: transform 0.08s ease, filter 0.1s ease, box-shadow 0.1s ease;
       box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
     }
-    .ptt span {
+    .ptt * {
+      pointer-events: none;
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    .ptt span.sublabel {
       font-size: 11px;
       font-weight: 700;
-      opacity: 0.9;
+      opacity: 0.92;
       text-transform: uppercase;
       letter-spacing: 0.06em;
     }
@@ -159,14 +185,42 @@
       background: linear-gradient(180deg, #f59e0b 0%, var(--es) 100%);
     }
     .ptt.recording {
-      transform: scale(0.96);
-      filter: brightness(1.16);
-      box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.38);
+      transform: scale(0.95);
+      filter: brightness(1.18);
+      box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.42), 0 0 28px rgba(255, 255, 255, 0.25);
     }
     .ptt:disabled {
       opacity: 0.35;
       filter: grayscale(0.5);
       cursor: not-allowed;
+    }
+
+    /* Toggle switch styling */
+    .toggle-track {
+      width: 40px;
+      height: 22px;
+      border-radius: 999px;
+      background: #334155;
+      position: relative;
+      transition: background 0.2s ease;
+      flex-shrink: 0;
+    }
+    .toggle-track::after {
+      content: '';
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #fff;
+      transition: transform 0.2s ease;
+    }
+    input:checked + .toggle-track {
+      background: #8b5cf6;
+    }
+    input:checked + .toggle-track::after {
+      transform: translateX(18px);
     }
   </style>
 </head>
@@ -178,7 +232,7 @@
       <button
         id="update-btn"
         type="button"
-        title="Pull latest UI version from server (keeps cached offline AI models intact)"
+        title="Pull latest UI version from server (preserves cached offline AI models)"
         class="px-2.5 py-1 rounded-full bg-[#151c28] hover:bg-slate-800 active:scale-95 border border-white/10 text-slate-300 hover:text-white text-xs font-semibold transition cursor-pointer disabled:opacity-50"
       >
         ↻ Update
@@ -187,14 +241,35 @@
     </div>
   </header>
 
+  <!-- Demo Mode Toggle Banner (for instant testing inside sandboxed iframes) -->
+  <label
+    for="demo-toggle"
+    class="w-full max-w-2xl mx-auto flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-violet-950/40 border border-violet-500/30 cursor-pointer hover:bg-violet-950/55 transition"
+  >
+    <div class="min-w-0">
+      <div class="text-xs font-bold text-violet-200 flex items-center gap-1.5">
+        <span>Demo Mode</span>
+        <span class="px-1.5 py-0.5 rounded bg-violet-500/20 text-[10px] font-semibold text-violet-300">No Download</span>
+      </div>
+      <div class="text-[11px] text-slate-400 truncate">
+        Test PTT buttons, flip view &amp; speech synthesis without Hugging Face models
+      </div>
+    </div>
+    <div class="relative flex items-center">
+      <input id="demo-toggle" type="checkbox" class="sr-only" />
+      <div class="toggle-track"></div>
+    </div>
+  </label>
+
   <!-- Progress Bar & Model Download Button -->
-  <div class="w-full max-w-2xl mx-auto flex flex-col gap-2">
+  <div id="model-setup-wrap" class="w-full max-w-2xl mx-auto flex flex-col gap-2">
     <div class="progress-wrap" id="pwrap">
       <div class="progress-bar" id="pbar"></div>
     </div>
     <button
       id="setup-btn"
-      class="w-full py-3.5 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] text-emerald-950 font-bold text-base shadow-lg transition cursor-pointer disabled:opacity-60 disabled:cursor-default"
+      type="button"
+      class="w-full py-3 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] text-emerald-950 font-bold text-sm shadow-lg transition cursor-pointer disabled:opacity-60 disabled:cursor-default"
     >
       Download Offline Models (~250 MB)
     </button>
@@ -205,7 +280,7 @@
     id="debug-panel"
     class="w-full max-w-2xl mx-auto rounded-xl bg-[#0e131d] border border-white/10 text-xs overflow-hidden"
   >
-    <summary class="flex items-center justify-between px-3 py-2 cursor-pointer text-slate-300 font-semibold select-none hover:bg-white/5">
+    <summary class="flex items-center justify-between px-3 py-2 cursor-pointer text-slate-300 font-semibold hover:bg-white/5">
       <span class="flex items-center gap-2">
         <span>Debug Log</span>
         <span id="log-count" class="px-1.5 py-0.5 rounded bg-slate-800 text-[10px] text-slate-400 font-mono">0</span>
@@ -213,21 +288,21 @@
       <button
         id="clear-log-btn"
         type="button"
-        class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-medium border border-white/10"
+        class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-medium border border-white/10 cursor-pointer"
       >
         Clear Log
       </button>
     </summary>
     <div
       id="debug-log"
-      class="max-h-36 overflow-y-auto px-3 py-2 font-mono text-[11px] leading-relaxed text-slate-300 border-t border-white/10 space-y-1 bg-black/30 select-text"
+      class="max-h-32 overflow-y-auto px-3 py-2 font-mono text-[11px] leading-relaxed text-slate-300 border-t border-white/10 space-y-1 bg-black/30"
     ></div>
   </details>
 
   <!-- Main Translation Display Card -->
   <main id="display" class="w-full max-w-2xl mx-auto">
     <div class="source-text" id="src-out"></div>
-    <div class="target-text" id="tgt-out">Tap "Download Offline Models" while on Wi-Fi first.</div>
+    <div class="target-text" id="tgt-out">Tap "Download Offline Models" or toggle Demo Mode.</div>
     <div class="hint" id="hint">Once cached, works 100% offline with zero cell signal.</div>
   </main>
 
@@ -238,31 +313,50 @@
   ></div>
 
   <!-- Sub-row Controls -->
-  <div class="flex items-center justify-between gap-2 w-full max-w-2xl mx-auto">
+  <div class="grid grid-cols-3 gap-2 w-full max-w-2xl mx-auto">
     <button
       id="replay-btn"
+      type="button"
       disabled
-      class="flex-1 py-2.5 px-3 rounded-xl bg-[#151c28] border border-white/10 text-sm font-semibold text-slate-100 hover:bg-slate-800 active:scale-95 transition disabled:opacity-40 disabled:cursor-not-allowed"
+      class="py-2.5 px-2 rounded-xl bg-[#151c28] border border-white/10 text-xs sm:text-sm font-semibold text-slate-100 hover:bg-slate-800 active:scale-95 transition disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
     >
       🔊 Replay
     </button>
     <button
-      id="flip-btn"
-      class="flex-1 py-2.5 px-3 rounded-xl bg-[#151c28] border border-white/10 text-sm font-semibold text-slate-100 hover:bg-slate-800 active:scale-95 transition"
+      id="test-voice-btn"
+      type="button"
+      class="py-2.5 px-2 rounded-xl bg-[#151c28] border border-white/10 text-xs sm:text-sm font-semibold text-emerald-300 hover:bg-slate-800 active:scale-95 transition cursor-pointer"
     >
-      ↕ Flip Text (Show Other)
+      Test Voice
+    </button>
+    <button
+      id="flip-btn"
+      type="button"
+      class="py-2.5 px-2 rounded-xl bg-[#151c28] border border-white/10 text-xs sm:text-sm font-semibold text-slate-100 hover:bg-slate-800 active:scale-95 transition cursor-pointer"
+    >
+      ↕ Flip Text
     </button>
   </div>
 
-  <!-- Giant Split-Screen Push-to-Talk (PTT) Buttons -->
-  <div class="grid grid-cols-2 gap-2.5 h-40 pb-1 w-full max-w-2xl mx-auto">
-    <button id="btn-en" class="ptt" disabled>
-      ENGLISH
-      <span>Hold to Speak → ES</span>
+  <!-- Tall Split-Screen Push-to-Talk (PTT) Buttons -->
+  <div class="grid grid-cols-2 gap-2.5 pb-1 w-full max-w-2xl mx-auto">
+    <button id="btn-en" type="button" class="ptt" draggable="false" disabled>
+      <svg class="w-8 h-8 opacity-95" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+        <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+        <line x1="12" x2="12" y1="19" y2="22"/>
+      </svg>
+      <span>ENGLISH</span>
+      <span class="sublabel">Hold to Speak → ES</span>
     </button>
-    <button id="btn-es" class="ptt" disabled>
-      ESPAÑOL
-      <span>Mantén → EN</span>
+    <button id="btn-es" type="button" class="ptt" draggable="false" disabled>
+      <svg class="w-8 h-8 opacity-95" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+        <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+        <line x1="12" x2="12" y1="19" y2="22"/>
+      </svg>
+      <span>ESPAÑOL</span>
+      <span class="sublabel">Mantén → EN</span>
     </button>
   </div>
 
@@ -276,6 +370,8 @@
 
     const statusEl = document.getElementById('status');
     const updateBtn = document.getElementById('update-btn');
+    const demoToggle = document.getElementById('demo-toggle');
+    const modelSetupWrap = document.getElementById('model-setup-wrap');
     const setupBtn = document.getElementById('setup-btn');
     const pwrap = document.getElementById('pwrap');
     const pbar = document.getElementById('pbar');
@@ -290,12 +386,14 @@
     const btnEn = document.getElementById('btn-en');
     const btnEs = document.getElementById('btn-es');
     const replayBtn = document.getElementById('replay-btn');
+    const testVoiceBtn = document.getElementById('test-voice-btn');
     const flipBtn = document.getElementById('flip-btn');
     const displayEl = document.getElementById('display');
 
     let asr = null;
     let enToEs = null;
     let esToEn = null;
+    let demoMode = false;
     let logCount = 0;
     let lastSpoken = { text: '', lang: 'es-ES' };
     let flipped = false;
@@ -303,6 +401,22 @@
     let mediaRecorder = null;
     let audioChunks = [];
     let activeDir = null;
+    let demoIdxEn = 0;
+    let demoIdxEs = 0;
+
+    // Sample phrases used when Demo Mode is enabled
+    const DEMO_EN_TO_ES = [
+      { src: 'Hello, how are you today?', tgt: 'Hola, ¿cómo estás hoy?' },
+      { src: 'Where is the nearest water station?', tgt: '¿Dónde está la estación de agua más cercana?' },
+      { src: 'Thank you very much for your help.', tgt: 'Muchas gracias por tu ayuda.' },
+      { src: 'Do you need any medical assistance?', tgt: '¿Necesitas alguna asistencia médica?' },
+    ];
+    const DEMO_ES_TO_EN = [
+      { src: 'Hola, necesito ayuda con esta dirección.', tgt: 'Hello, I need help with this address.' },
+      { src: '¿A qué hora abre la clínica mañana?', tgt: 'What time does the clinic open tomorrow?' },
+      { src: 'Gracias, todo está bien por ahora.', tgt: 'Thank you, everything is fine for now.' },
+      { src: '¿Tiene señal de teléfono aquí?', tgt: 'Do you have phone signal here?' },
+    ];
 
     /**
      * Append a timestamped entry to the on-screen debug log panel.
@@ -340,7 +454,7 @@
     });
 
     /**
-     * Show a non-blocking inline notice (safe for sandboxed iframes).
+     * Show or clear the non-blocking inline notice banner.
      */
     function showNotice(msg) {
       noticeBox.textContent = msg;
@@ -353,46 +467,12 @@
     }
 
     /**
-     * Pull the latest UI version using a cache-busting reload.
-     * Clears any Service Worker HTML shell caches while leaving cached
-     * Hugging Face / Transformers.js offline AI models untouched.
+     * Helper to update the status badge text and style.
      */
-    async function pullLatestVersion() {
-      updateBtn.disabled = true;
-      updateBtn.textContent = 'Refreshing…';
-      showNotice(
-        'Pulling latest version from server… Your cached offline AI models remain intact.'
-      );
-
-      try {
-        // If any service workers exist, ask them to check for updates and clear non-model caches
-        if ('serviceWorker' in navigator) {
-          const regs = await navigator.serviceWorker.getRegistrations();
-          await Promise.all(regs.map((r) => r.update().catch(() => {})));
-        }
-        if ('caches' in window) {
-          const keys = await caches.keys();
-          // Preserve Transformers.js / Hugging Face model caches
-          const shellKeys = keys.filter(
-            (k) =>
-              !k.toLowerCase().includes('transformers') &&
-              !k.toLowerCase().includes('huggingface') &&
-              !k.toLowerCase().includes('onnx')
-          );
-          await Promise.all(shellKeys.map((k) => caches.delete(k).catch(() => {})));
-        }
-
-        // Navigate with a timestamp query param to bypass HTTP/GitHub Pages cache
-        const url = new URL(window.location.href);
-        url.searchParams.set('v', Date.now().toString());
-        window.location.replace(url.toString());
-      } catch (err) {
-        console.warn('Cache-busting update fallback:', err);
-        window.location.reload();
-      }
+    function setStatus(text, stateClass = '') {
+      statusEl.className = stateClass ? `badge ${stateClass}` : 'badge';
+      statusEl.textContent = text;
     }
-
-    updateBtn.addEventListener('click', pullLatestVersion);
 
     /**
      * Update the progress bar and status hint text.
@@ -404,11 +484,209 @@
     }
 
     /**
-     * Helper to update the status badge text and style.
+     * Toggle Demo Mode for instant testing inside sandboxed iframes.
      */
-    function setStatus(text, stateClass = '') {
-      statusEl.className = stateClass ? `badge ${stateClass}` : 'badge';
-      statusEl.textContent = text;
+    demoToggle.addEventListener('change', () => {
+      demoMode = demoToggle.checked;
+      clearNotice();
+      if (demoMode) {
+        modelSetupWrap.classList.add('hidden');
+        btnEn.disabled = false;
+        btnEs.disabled = false;
+        setStatus('Demo Mode Active', 'demo');
+        srcOut.textContent = '';
+        tgtOut.textContent = 'Demo Mode ready.';
+        hintEl.textContent = 'Hold ENGLISH or ESPAÑOL below to simulate offline translation.';
+        logEvent('Demo Mode enabled (no Hugging Face download required).', 'ok');
+      } else {
+        modelSetupWrap.classList.remove('hidden');
+        if (asr && enToEs && esToEn) {
+          setStatus('Offline Ready (WASM)', 'ready');
+          btnEn.disabled = false;
+          btnEs.disabled = false;
+        } else if (asr) {
+          setStatus('STT Ready (Test Mode)', 'ready');
+          btnEn.disabled = false;
+          btnEs.disabled = false;
+        } else {
+          setStatus('Models Not Loaded', '');
+          btnEn.disabled = true;
+          btnEs.disabled = true;
+          tgtOut.textContent = 'Tap "Download Offline Models" or toggle Demo Mode.';
+          hintEl.textContent = 'Once cached, works 100% offline with zero cell signal.';
+        }
+        logEvent('Demo Mode disabled.');
+      }
+    });
+
+    /**
+     * Pull the latest UI version using a cache-busting reload.
+     * Clears any non-model Service Worker caches while preserving cached
+     * Hugging Face / Transformers.js offline AI models intact.
+     */
+    async function pullLatestVersion() {
+      updateBtn.disabled = true;
+      updateBtn.textContent = 'Refreshing…';
+      showNotice(
+        'Pulling latest version from server… Your cached offline AI models remain intact.'
+      );
+      logEvent('Pulling latest version (cache-busting reload)…');
+
+      try {
+        if ('serviceWorker' in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map((r) => r.update().catch(() => {})));
+        }
+        if ('caches' in window) {
+          const keys = await caches.keys();
+          const shellKeys = keys.filter(
+            (k) =>
+              !k.toLowerCase().includes('transformers') &&
+              !k.toLowerCase().includes('huggingface') &&
+              !k.toLowerCase().includes('onnx')
+          );
+          await Promise.all(shellKeys.map((k) => caches.delete(k).catch(() => {})));
+        }
+        const url = new URL(window.location.href);
+        url.searchParams.set('v', Date.now().toString());
+        window.location.replace(url.toString());
+      } catch (err) {
+        logEvent(`Update fallback reload: ${err?.message || err}`, 'warn');
+        window.location.reload();
+      }
+    }
+
+    updateBtn.addEventListener('click', pullLatestVersion);
+
+    /**
+     * Convert a recorded audio Blob into a 16kHz mono Float32Array for Whisper.
+     * Always closes AudioContext in finally to prevent memory leaks on iOS.
+     */
+    async function blobToFloat32(blob) {
+      const arrayBuf = await blob.arrayBuffer();
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) {
+        throw new Error('AudioContext is not supported in this browser.');
+      }
+      const audioCtx = new AudioCtx({ sampleRate: 16000 });
+      try {
+        const decoded = await audioCtx.decodeAudioData(arrayBuf);
+        const channelData = decoded.getChannelData(0);
+        if (decoded.sampleRate === 16000) {
+          return new Float32Array(channelData);
+        }
+        // Linear resampling to 16kHz mono if browser ignored sampleRate option
+        const ratio = decoded.sampleRate / 16000;
+        const outLength = Math.floor(channelData.length / ratio);
+        const out = new Float32Array(outLength);
+        for (let i = 0; i < outLength; i++) {
+          const idx = i * ratio;
+          const lo = Math.floor(idx);
+          const hi = Math.min(lo + 1, channelData.length - 1);
+          const frac = idx - lo;
+          out[i] = channelData[lo] * (1 - frac) + channelData[hi] * frac;
+        }
+        return out;
+      } finally {
+        await audioCtx.close().catch(() => {});
+      }
+    }
+
+    /**
+     * Speak text out loud using the device's built-in SpeechSynthesis API.
+     * Prefers local es-MX / es-US / es or en-US / en voices.
+     */
+    function speakText(text, langCode = 'es-MX') {
+      if (!('speechSynthesis' in window) || !text) {
+        logEvent('SpeechSynthesis unavailable or empty text.', 'warn');
+        return;
+      }
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = langCode;
+        utter.rate = 0.98;
+        const voices = window.speechSynthesis.getVoices() || [];
+        const prefix = langCode.slice(0, 2).toLowerCase();
+        const preferred =
+          voices.find((v) => v.lang.toLowerCase() === langCode.toLowerCase()) ||
+          voices.find((v) => v.lang.toLowerCase().startsWith(prefix) && v.localService) ||
+          voices.find((v) => v.lang.toLowerCase().startsWith(prefix));
+        if (preferred) {
+          utter.voice = preferred;
+          logEvent(`TTS speaking with voice: ${preferred.name} (${preferred.lang})`);
+        } else {
+          logEvent(`TTS speaking with default system voice (${langCode})`);
+        }
+        utter.onerror = (e) => {
+          logEvent(`TTS error: ${e.error || 'unknown'}`, 'warn');
+        };
+        window.speechSynthesis.speak(utter);
+      } catch (err) {
+        logEvent(`TTS failed: ${err?.message || err}`, 'warn');
+      }
+    }
+
+    // Ensure voice list warms up on browsers that load voices asynchronously
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.onvoiceschanged = () => {
+        const count = window.speechSynthesis.getVoices().length;
+        if (count > 0) logEvent(`System voices ready (${count} detected).`);
+      };
+    }
+
+    replayBtn.addEventListener('click', () => {
+      if (lastSpoken.text) {
+        speakText(lastSpoken.text, lastSpoken.lang);
+      }
+    });
+
+    /**
+     * Test Voice button: unlocks iOS speechSynthesis and logs detected EN/ES voices.
+     */
+    testVoiceBtn.addEventListener('click', () => {
+      if (!('speechSynthesis' in window)) {
+        showNotice('SpeechSynthesis API is not available in this browser.');
+        logEvent('SpeechSynthesis API not available.', 'error');
+        return;
+      }
+      const voices = window.speechSynthesis.getVoices() || [];
+      const enVoices = voices.filter((v) => v.lang.toLowerCase().startsWith('en'));
+      const esVoices = voices.filter((v) => v.lang.toLowerCase().startsWith('es'));
+      debugPanel.open = true;
+      logEvent(
+        `Detected voices: ${enVoices.length} EN, ${esVoices.length} ES (${voices.length} total).`,
+        'ok'
+      );
+      if (esVoices.length > 0) {
+        logEvent(`Sample ES voice: ${esVoices[0].name} [${esVoices[0].lang}]`);
+      }
+      speakText('Audio listo. Voice test ready.', 'es-MX');
+      hintEl.textContent = `Voices: ${enVoices.length} EN, ${esVoices.length} ES detected.`;
+    });
+
+    /**
+     * Rotate display card 180 degrees so someone across from you can read it.
+     */
+    flipBtn.addEventListener('click', () => {
+      flipped = !flipped;
+      displayEl.style.transform = flipped ? 'rotate(180deg)' : 'none';
+    });
+
+    /**
+     * Pick the safest supported MediaRecorder MIME type for iOS Safari / Chrome.
+     */
+    function getSupportedMimeType() {
+      if (typeof MediaRecorder === 'undefined') return '';
+      const candidates = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'];
+      for (const mime of candidates) {
+        try {
+          if (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(mime)) {
+            return mime;
+          }
+        } catch {}
+      }
+      return '';
     }
 
     /**
@@ -441,22 +719,20 @@
           dtype: 'q8',
           progress_callback: progressCb,
         });
-        logEvent('1/3 Whisper Tiny loaded successfully! Enabling STT Test Mode checkpoint.', 'ok');
+        logEvent('1/3 Whisper Tiny loaded! Enabling Whisper Ready (Test Mode) checkpoint.', 'ok');
 
-        // Checkpoint: Enable Push-to-Talk buttons immediately for STT testing
         btnEn.disabled = false;
         btnEs.disabled = false;
         setStatus('STT Ready (Test Mode)', 'ready');
         tgtOut.textContent = 'Whisper ready — loading translators…';
       } catch (err) {
         const msg = err?.message || String(err);
-        console.error('Step 1/3 Whisper load error:', err);
         logEvent(`1/3 Whisper FAILED: ${msg}`, 'error');
         setStatus('Load Failed (1/3)', 'error');
         tgtOut.textContent = 'Could not load Whisper STT model.';
         hintEl.textContent = msg;
         showNotice(
-          'Step 1/3 (Whisper Tiny) failed. Sandboxed previews or strict storage policies can block Hugging Face downloads. Host on HTTPS (e.g., GitHub Pages) to cache locally.'
+          'Step 1/3 failed. Sandboxed preview iframes often block Hugging Face caching or WASM. Toggle Demo Mode above to test the UI, or deploy to HTTPS (GitHub Pages) for full offline mode.'
         );
         setupBtn.disabled = false;
         return;
@@ -482,10 +758,9 @@
         logEvent('2/3 EN → ES translation model loaded.', 'ok');
       } catch (err) {
         const msg = err?.message || String(err);
-        console.error('Step 2/3 EN->ES load error:', err);
         logEvent(`2/3 EN → ES FAILED: ${msg}`, 'error');
         showNotice(
-          `EN → ES translation model failed to load (${msg}). Whisper STT Test Mode remains active.`
+          `EN → ES translation model failed (${msg}). Whisper STT Test Mode remains active.`
         );
       }
 
@@ -509,10 +784,9 @@
         logEvent('3/3 ES → EN translation model loaded.', 'ok');
       } catch (err) {
         const msg = err?.message || String(err);
-        console.error('Step 3/3 ES->EN load error:', err);
         logEvent(`3/3 ES → EN FAILED: ${msg}`, 'error');
         showNotice(
-          `ES → EN translation model failed to load (${msg}). Loaded models remain usable.`
+          `ES → EN translation model failed (${msg}). Loaded models remain usable.`
         );
       }
 
@@ -527,7 +801,7 @@
       } else if (asr) {
         setStatus('STT Ready (Partial)', 'loading');
         tgtOut.textContent = 'STT Ready (Test Mode).';
-        hintEl.textContent = 'One or both translation models failed; check Debug Log. Hold a button to test transcription.';
+        hintEl.textContent = 'Check Debug Log for failed translator. Hold a button to test STT.';
         setupBtn.disabled = false;
         setupBtn.textContent = 'Retry Failed Models';
       }
@@ -536,17 +810,37 @@
     setupBtn.addEventListener('click', loadModels);
 
     /**
-     * Rotate display card 180 degrees so someone across from you can read it.
+     * Simulated offline translation step for Demo Mode.
      */
-    flipBtn.addEventListener('click', () => {
-      flipped = !flipped;
-      displayEl.style.transform = flipped ? 'rotate(180deg)' : 'none';
-    });
+    function runDemoTranslation(direction) {
+      const list = direction === 'en-es' ? DEMO_EN_TO_ES : DEMO_ES_TO_EN;
+      const sample =
+        direction === 'en-es'
+          ? list[demoIdxEn++ % list.length]
+          : list[demoIdxEs++ % list.length];
+      srcOut.textContent = sample.src;
+      tgtOut.textContent = sample.tgt;
+      const targetLang = direction === 'en-es' ? 'es-MX' : 'en-US';
+      lastSpoken = { text: sample.tgt, lang: targetLang };
+      replayBtn.disabled = false;
+      speakText(sample.tgt, targetLang);
+      hintEl.textContent =
+        direction === 'en-es' ? 'Demo: Translated to Spanish' : 'Demo: Translated to English';
+      setStatus('Demo Mode Active', 'demo');
+      logEvent(`Demo (${direction}): "${sample.src}" → "${sample.tgt}"`, 'ok');
+    }
 
     /**
      * Run full offline STT -> Translate -> TTS pipeline (or STT-only in Test Mode).
      */
     async function processAudio(blob, direction) {
+      if (!blob || blob.size < 256) {
+        hintEl.textContent = 'Recording too short. Hold the button while speaking.';
+        logEvent('Skipped empty/tiny audio recording.', 'warn');
+        setStatus(enToEs && esToEn ? 'Offline Ready (WASM)' : 'STT Ready (Test Mode)', 'ready');
+        return;
+      }
+
       setStatus('Translating…', 'loading');
       hintEl.textContent = 'Running locally on device (WASM)…';
       logEvent(`Processing audio (${Math.round(blob.size / 1024)} KB, dir: ${direction})…`);
@@ -572,7 +866,7 @@
         if (!translator) {
           tgtOut.textContent = spoken;
           hintEl.textContent = `STT Test Mode: translation skipped (${direction.toUpperCase()} model not loaded).`;
-          logEvent(`Translation skipped: ${direction.toUpperCase()} model is not loaded.`, 'warn');
+          logEvent(`Translation skipped: ${direction.toUpperCase()} model not loaded.`, 'warn');
           setStatus('STT Ready (Test Mode)', 'ready');
           return;
         }
@@ -593,7 +887,6 @@
         setStatus(enToEs && esToEn ? 'Offline Ready (WASM)' : 'STT Ready (Partial)', 'ready');
       } catch (err) {
         const msg = err?.message || String(err);
-        console.error('Translation pipeline error:', err);
         logEvent(`Pipeline error: ${msg}`, 'error');
         hintEl.textContent = 'Error: ' + msg;
         setStatus(enToEs && esToEn ? 'Offline Ready (WASM)' : 'STT Ready (Test Mode)', 'ready');
@@ -601,9 +894,15 @@
     }
 
     /**
-     * Start capturing microphone audio on pointerdown.
+     * Start capturing microphone audio (or Demo listening indicator) on pointerdown.
      */
     async function startRecording(dir, btn) {
+      if (demoMode) {
+        activeDir = dir;
+        btn.classList.add('recording');
+        hintEl.textContent = 'Demo: Listening… Release to translate';
+        return;
+      }
       if (!asr) return;
       if (mediaRecorder && mediaRecorder.state === 'recording') return;
       clearNotice();
@@ -617,48 +916,58 @@
           throw new Error('Microphone API unavailable in this browser/iframe context.');
         }
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        mediaRecorder = new MediaRecorder(stream);
+        const mimeType = getSupportedMimeType();
+        mediaRecorder = mimeType
+          ? new MediaRecorder(stream, { mimeType })
+          : new MediaRecorder(stream);
         mediaRecorder.ondataavailable = (e) => {
-          if (e.data.size > 0) audioChunks.push(e.data);
+          if (e.data && e.data.size > 0) audioChunks.push(e.data);
         };
         mediaRecorder.onstop = () => {
           stream.getTracks().forEach((t) => t.stop());
           const blob = new Blob(audioChunks, {
-            type: mediaRecorder.mimeType || 'audio/webm',
+            type: mediaRecorder.mimeType || mimeType || 'audio/webm',
           });
           processAudio(blob, activeDir);
         };
         mediaRecorder.start();
-        logEvent(`Mic recording started (${dir}).`);
+        logEvent(`Mic recording started (${dir}, mime: ${mediaRecorder.mimeType || 'default'}).`);
       } catch (err) {
         const msg = err?.message || 'Permission denied';
-        console.error('Mic error:', err);
         logEvent(`Mic error: ${msg}`, 'error');
         btn.classList.remove('recording');
         hintEl.textContent = 'Microphone access blocked.';
-        showNotice(
-          `Mic error: ${msg}. Inside a sandboxed preview, microphone permissions may be restricted by the iframe policy.`
-        );
+        showNotice(`Mic error: ${msg}. Try Demo Mode or open over HTTPS (GitHub Pages).`);
       }
     }
 
     /**
-     * Stop capturing audio on pointerup/pointercancel.
+     * Stop capturing audio on pointerup/pointercancel/lostpointercapture.
      */
     function stopRecording(btn) {
+      const wasRecording = btn.classList.contains('recording');
       btn.classList.remove('recording');
+      if (demoMode && wasRecording) {
+        runDemoTranslation(activeDir || 'en-es');
+        return;
+      }
       if (mediaRecorder && mediaRecorder.state === 'recording') {
         mediaRecorder.stop();
       }
     }
 
-    // Bind pointer events for both touch and mouse
+    // Bind pointer capture + iOS long-press prevention events on both PTT buttons
     for (const [btn, dir] of [
       [btnEn, 'en-es'],
       [btnEs, 'es-en'],
     ]) {
+      btn.addEventListener('contextmenu', (e) => e.preventDefault());
+      btn.addEventListener('selectstart', (e) => e.preventDefault());
       btn.addEventListener('pointerdown', (e) => {
         e.preventDefault();
+        try {
+          btn.setPointerCapture(e.pointerId);
+        } catch {}
         startRecording(dir, btn);
       });
       btn.addEventListener('pointerup', (e) => {
@@ -666,12 +975,14 @@
         stopRecording(btn);
       });
       btn.addEventListener('pointercancel', () => stopRecording(btn));
-      btn.addEventListener('pointerleave', () => {
-        if (mediaRecorder && mediaRecorder.state === 'recording') {
+      btn.addEventListener('lostpointercapture', () => {
+        if (btn.classList.contains('recording')) {
           stopRecording(btn);
         }
       });
     }
+
+    logEvent('Field Translator initialized. Toggle Demo Mode for sandbox testing or download offline models.');
   </script>
 </body>
 </html>
