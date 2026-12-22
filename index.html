@@ -5,12 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>EN ↔ ES Field Translator</title>
-  <!-- Load Tailwind CSS for responsive layout utilities -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <title>Offline Field Translator (EN ↔ ES)</title>
   <style>
     :root {
       --bg: #0b0f17;
@@ -18,139 +13,199 @@
       --text: #f3f6fc;
       --muted: #8ea0b8;
       --en: #2563eb;
-      --en-active: #1d4ed8;
       --es: #d97706;
-      --es-active: #b45309;
       --ok: #10b981;
-      --warn: #f59e0b;
+      --err: #ef4444;
     }
-
     * {
       box-sizing: border-box;
       -webkit-tap-highlight-color: transparent;
-      -webkit-touch-callout: none;
       -webkit-user-select: none;
+      -webkit-touch-callout: none;
       user-select: none;
     }
-
     body {
       margin: 0;
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       background: var(--bg);
       color: var(--text);
       height: 100dvh;
-      width: 100%;
       display: flex;
       flex-direction: column;
-      padding: max(env(safe-area-inset-top), 12px) 12px max(env(safe-area-inset-bottom), 12px) 12px;
+      padding: env(safe-area-inset-top) 12px env(safe-area-inset-bottom) 12px;
       gap: 10px;
       overflow: hidden;
+      touch-action: manipulation;
     }
-
-    /* Allow text selection inside the debug log */
-    #debug-log {
-      -webkit-user-select: text;
-      user-select: text;
-      -webkit-touch-callout: default;
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 4px 2px 4px;
+      gap: 8px;
     }
-
-    /* Status badge states */
+    .app-title {
+      font-weight: 700;
+      font-size: 15px;
+      cursor: pointer;
+    }
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
     .badge {
       padding: 4px 10px;
       border-radius: 999px;
       background: var(--card);
       color: var(--muted);
+      font-size: 12px;
       font-weight: 600;
       letter-spacing: 0.02em;
-      font-size: 11px;
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      transition: all 0.2s ease;
       white-space: nowrap;
     }
-    .badge.ready {
-      color: #34d399;
-      border-color: #065f46;
-      background: rgba(16, 185, 129, 0.12);
-    }
-    .badge.loading {
-      color: #fbbf24;
-      border-color: #78350f;
-      background: rgba(245, 158, 11, 0.12);
-    }
-    .badge.demo {
-      color: #c4b5fd;
-      border-color: #5b21b6;
-      background: rgba(139, 92, 246, 0.15);
-    }
-    .badge.error {
-      color: #f87171;
-      border-color: #7f1d1d;
-      background: rgba(239, 68, 68, 0.12);
-    }
+    .badge.ready { color: #34d399; border: 1px solid #065f46; }
+    .badge.loading { color: #fbbf24; border: 1px solid #78350f; }
+    .badge.error { color: #f87171; border: 1px solid #7f1d1d; }
 
-    /* Main translation card */
-    #display {
-      flex: 1;
+    .update-btn {
       background: var(--card);
-      border-radius: 20px;
-      padding: 18px 20px;
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      gap: 12px;
-      overflow-y: auto;
-      border: 1px solid rgba(255, 255, 255, 0.06);
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
-      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
-      min-height: 120px;
+      color: var(--text);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
     }
+    .update-btn:disabled { opacity: 0.55; cursor: default; }
 
-    .source-text {
-      font-size: clamp(16px, 4vw, 20px);
-      color: var(--muted);
-      line-height: 1.35;
-      text-align: center;
+    #setup-btn {
+      width: 100%;
+      padding: 14px;
+      border: none;
+      border-radius: 14px;
+      background: var(--ok);
+      color: #052e16;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
     }
+    #setup-btn:disabled { opacity: 0.6; cursor: default; }
 
-    .target-text {
-      font-size: clamp(24px, 6vw, 34px);
-      font-weight: 800;
-      line-height: 1.2;
-      color: #ffffff;
-      text-align: center;
-      word-break: break-word;
-    }
-
-    .hint {
-      text-align: center;
-      color: var(--muted);
-      font-size: 13px;
-      line-height: 1.4;
-    }
-
-    /* Progress bar */
     .progress-wrap {
       width: 100%;
-      height: 8px;
-      background: rgba(255, 255, 255, 0.08);
-      border-radius: 999px;
+      height: 6px;
+      background: rgba(255,255,255,0.08);
+      border-radius: 99px;
       overflow: hidden;
       display: none;
     }
     .progress-bar {
       height: 100%;
       width: 0%;
-      background: linear-gradient(90deg, #10b981, #34d399);
+      background: var(--ok);
       transition: width 0.2s ease;
     }
 
-    /* Tall split-screen PTT buttons (180px height, iOS long-press safe) */
-    .ptt {
+    #display {
+      flex: 1;
+      background: var(--card);
+      border-radius: 20px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 14px;
+      overflow-y: auto;
+      border: 1px solid rgba(255,255,255,0.06);
+      transition: transform 0.2s ease;
+    }
+    .source-text {
+      font-size: 18px;
+      color: var(--muted);
+      line-height: 1.35;
+      min-height: 1.2em;
+    }
+    .target-text {
+      font-size: 30px;
+      font-weight: 700;
+      line-height: 1.2;
+      color: #fff;
+    }
+    .hint {
+      text-align: center;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    /* Hidden by default — triple-tap header title to toggle */
+    #debug-panel {
+      display: none;
+      background: #0a0d14;
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 12px;
+      padding: 8px 10px;
+      max-height: 130px;
+      overflow-y: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      line-height: 1.4;
+      color: #cbd5e1;
+    }
+    #debug-panel.visible {
+      display: block;
+    }
+    .debug-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 4px;
+      color: var(--muted);
+    }
+    .debug-clear {
+      background: transparent;
+      border: 1px solid rgba(255,255,255,0.15);
+      color: var(--muted);
+      border-radius: 6px;
+      padding: 2px 6px;
+      font-size: 10px;
+      cursor: pointer;
+    }
+    .log-err { color: #f87171; }
+    .log-ok { color: #34d399; }
+
+    .sub-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .mini-btn {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .mini-btn:disabled { opacity: 0.4; cursor: default; }
+
+    .controls {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
       height: 180px;
+      padding-bottom: 6px;
+    }
+    .ptt {
       border: none;
       border-radius: 22px;
       color: #fff;
-      font-size: clamp(18px, 4.5vw, 22px);
+      font-size: 20px;
       font-weight: 800;
       display: flex;
       flex-direction: column;
@@ -158,831 +213,33 @@
       justify-content: center;
       gap: 6px;
       touch-action: none;
-      -webkit-touch-callout: none;
-      -webkit-user-select: none;
-      user-select: none;
       cursor: pointer;
       transition: transform 0.08s ease, filter 0.1s ease, box-shadow 0.1s ease;
-      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
     }
     .ptt * {
       pointer-events: none;
-      -webkit-touch-callout: none;
       -webkit-user-select: none;
+      -webkit-touch-callout: none;
       user-select: none;
     }
-    .ptt span.sublabel {
-      font-size: 11px;
-      font-weight: 700;
-      opacity: 0.92;
+    .ptt .mic-icon { font-size: 26px; line-height: 1; }
+    .ptt .sub-label {
+      font-size: 12px;
+      font-weight: 600;
+      opacity: 0.88;
       text-transform: uppercase;
       letter-spacing: 0.06em;
     }
-    #btn-en {
-      background: linear-gradient(180deg, #3b82f6 0%, var(--en) 100%);
-    }
-    #btn-es {
-      background: linear-gradient(180deg, #f59e0b 0%, var(--es) 100%);
-    }
+    #btn-en { background: var(--en); }
+    #btn-es { background: var(--es); }
     .ptt.recording {
       transform: scale(0.95);
       filter: brightness(1.18);
-      box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.42), 0 0 28px rgba(255, 255, 255, 0.25);
+      box-shadow: 0 0 0 4px rgba(255,255,255,0.4), 0 0 24px rgba(255,255,255,0.22);
     }
-    .ptt:disabled {
-      opacity: 0.35;
-      filter: grayscale(0.5);
-      cursor: not-allowed;
-    }
-
-    /* Toggle switch styling */
-    .toggle-track {
-      width: 40px;
-      height: 22px;
-      border-radius: 999px;
-      background: #334155;
-      position: relative;
-      transition: background 0.2s ease;
-      flex-shrink: 0;
-    }
-    .toggle-track::after {
-      content: '';
-      position: absolute;
-      top: 3px;
-      left: 3px;
-      width: 16px;
-      height: 16px;
-      border-radius: 50%;
-      background: #fff;
-      transition: transform 0.2s ease;
-    }
-    input:checked + .toggle-track {
-      background: #8b5cf6;
-    }
-    input:checked + .toggle-track::after {
-      transform: translateX(18px);
-    }
+    .ptt:disabled { opacity: 0.35; filter: grayscale(0.5); cursor: default; }
   </style>
 </head>
 <body>
-  <!-- Header -->
-  <header class="flex items-center justify-between px-1 pt-1 pb-0.5 w-full max-w-2xl mx-auto gap-2">
-    <div class="font-bold text-base tracking-tight text-white truncate">EN ↔ ES Field Translator</div>
-    <div class="flex items-center gap-1.5 shrink-0">
-      <button
-        id="update-btn"
-        type="button"
-        title="Pull latest UI version from server (preserves cached offline AI models)"
-        class="px-2.5 py-1 rounded-full bg-[#151c28] hover:bg-slate-800 active:scale-95 border border-white/10 text-slate-300 hover:text-white text-xs font-semibold transition cursor-pointer disabled:opacity-50"
-      >
-        ↻ Update
-      </button>
-      <div id="status" class="badge">Models Not Loaded</div>
-    </div>
-  </header>
-
-  <!-- Demo Mode Toggle Banner (for instant testing inside sandboxed iframes) -->
-  <label
-    for="demo-toggle"
-    class="w-full max-w-2xl mx-auto flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-violet-950/40 border border-violet-500/30 cursor-pointer hover:bg-violet-950/55 transition"
-  >
-    <div class="min-w-0">
-      <div class="text-xs font-bold text-violet-200 flex items-center gap-1.5">
-        <span>Demo Mode</span>
-        <span class="px-1.5 py-0.5 rounded bg-violet-500/20 text-[10px] font-semibold text-violet-300">No Download</span>
-      </div>
-      <div class="text-[11px] text-slate-400 truncate">
-        Test PTT buttons, flip view &amp; speech synthesis without Hugging Face models
-      </div>
-    </div>
-    <div class="relative flex items-center">
-      <input id="demo-toggle" type="checkbox" class="sr-only" />
-      <div class="toggle-track"></div>
-    </div>
-  </label>
-
-  <!-- Progress Bar & Model Download Button -->
-  <div id="model-setup-wrap" class="w-full max-w-2xl mx-auto flex flex-col gap-2">
-    <div class="progress-wrap" id="pwrap">
-      <div class="progress-bar" id="pbar"></div>
-    </div>
-    <button
-      id="setup-btn"
-      type="button"
-      class="w-full py-3 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] text-emerald-950 font-bold text-sm shadow-lg transition cursor-pointer disabled:opacity-60 disabled:cursor-default"
-    >
-      Download Offline Models (~250 MB)
-    </button>
-  </div>
-
-  <!-- Collapsible Step-by-Step Debug Log Panel -->
-  <details
-    id="debug-panel"
-    class="w-full max-w-2xl mx-auto rounded-xl bg-[#0e131d] border border-white/10 text-xs overflow-hidden"
-  >
-    <summary class="flex items-center justify-between px-3 py-2 cursor-pointer text-slate-300 font-semibold hover:bg-white/5">
-      <span class="flex items-center gap-2">
-        <span>Debug Log</span>
-        <span id="log-count" class="px-1.5 py-0.5 rounded bg-slate-800 text-[10px] text-slate-400 font-mono">0</span>
-      </span>
-      <button
-        id="clear-log-btn"
-        type="button"
-        class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-medium border border-white/10 cursor-pointer"
-      >
-        Clear Log
-      </button>
-    </summary>
-    <div
-      id="debug-log"
-      class="max-h-32 overflow-y-auto px-3 py-2 font-mono text-[11px] leading-relaxed text-slate-300 border-t border-white/10 space-y-1 bg-black/30"
-    ></div>
-  </details>
-
-  <!-- Main Translation Display Card -->
-  <main id="display" class="w-full max-w-2xl mx-auto">
-    <div class="source-text" id="src-out"></div>
-    <div class="target-text" id="tgt-out">Tap "Download Offline Models" or toggle Demo Mode.</div>
-    <div class="hint" id="hint">Once cached, works 100% offline with zero cell signal.</div>
-  </main>
-
-  <!-- Inline Error / Notice Banner (never uses alert()) -->
-  <div
-    id="notice-box"
-    class="hidden w-full max-w-2xl mx-auto px-3.5 py-2.5 rounded-xl bg-amber-950/80 border border-amber-600/50 text-amber-200 text-xs leading-relaxed"
-  ></div>
-
-  <!-- Sub-row Controls -->
-  <div class="grid grid-cols-3 gap-2 w-full max-w-2xl mx-auto">
-    <button
-      id="replay-btn"
-      type="button"
-      disabled
-      class="py-2.5 px-2 rounded-xl bg-[#151c28] border border-white/10 text-xs sm:text-sm font-semibold text-slate-100 hover:bg-slate-800 active:scale-95 transition disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-    >
-      🔊 Replay
-    </button>
-    <button
-      id="test-voice-btn"
-      type="button"
-      class="py-2.5 px-2 rounded-xl bg-[#151c28] border border-white/10 text-xs sm:text-sm font-semibold text-emerald-300 hover:bg-slate-800 active:scale-95 transition cursor-pointer"
-    >
-      Test Voice
-    </button>
-    <button
-      id="flip-btn"
-      type="button"
-      class="py-2.5 px-2 rounded-xl bg-[#151c28] border border-white/10 text-xs sm:text-sm font-semibold text-slate-100 hover:bg-slate-800 active:scale-95 transition cursor-pointer"
-    >
-      ↕ Flip Text
-    </button>
-  </div>
-
-  <!-- Tall Split-Screen Push-to-Talk (PTT) Buttons -->
-  <div class="grid grid-cols-2 gap-2.5 pb-1 w-full max-w-2xl mx-auto">
-    <button id="btn-en" type="button" class="ptt" draggable="false" disabled>
-      <svg class="w-8 h-8 opacity-95" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
-        <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
-        <line x1="12" x2="12" y1="19" y2="22"/>
-      </svg>
-      <span>ENGLISH</span>
-      <span class="sublabel">Hold to Speak → ES</span>
-    </button>
-    <button id="btn-es" type="button" class="ptt" draggable="false" disabled>
-      <svg class="w-8 h-8 opacity-95" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
-        <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
-        <line x1="12" x2="12" y1="19" y2="22"/>
-      </svg>
-      <span>ESPAÑOL</span>
-      <span class="sublabel">Mantén → EN</span>
-    </button>
-  </div>
-
-  <!-- Offline ML Pipeline via Transformers.js -->
-  <script type="module">
-    import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.0';
-
-    // Always use remote CDN fetch on first download and persist in browser cache
-    env.allowLocalModels = false;
-    env.useBrowserCache = true;
-
-    const statusEl = document.getElementById('status');
-    const updateBtn = document.getElementById('update-btn');
-    const demoToggle = document.getElementById('demo-toggle');
-    const modelSetupWrap = document.getElementById('model-setup-wrap');
-    const setupBtn = document.getElementById('setup-btn');
-    const pwrap = document.getElementById('pwrap');
-    const pbar = document.getElementById('pbar');
-    const srcOut = document.getElementById('src-out');
-    const tgtOut = document.getElementById('tgt-out');
-    const hintEl = document.getElementById('hint');
-    const noticeBox = document.getElementById('notice-box');
-    const debugPanel = document.getElementById('debug-panel');
-    const debugLogEl = document.getElementById('debug-log');
-    const logCountEl = document.getElementById('log-count');
-    const clearLogBtn = document.getElementById('clear-log-btn');
-    const btnEn = document.getElementById('btn-en');
-    const btnEs = document.getElementById('btn-es');
-    const replayBtn = document.getElementById('replay-btn');
-    const testVoiceBtn = document.getElementById('test-voice-btn');
-    const flipBtn = document.getElementById('flip-btn');
-    const displayEl = document.getElementById('display');
-
-    let asr = null;
-    let enToEs = null;
-    let esToEn = null;
-    let demoMode = false;
-    let logCount = 0;
-    let lastSpoken = { text: '', lang: 'es-ES' };
-    let flipped = false;
-
-    let mediaRecorder = null;
-    let audioChunks = [];
-    let activeDir = null;
-    let demoIdxEn = 0;
-    let demoIdxEs = 0;
-
-    // Sample phrases used when Demo Mode is enabled
-    const DEMO_EN_TO_ES = [
-      { src: 'Hello, how are you today?', tgt: 'Hola, ¿cómo estás hoy?' },
-      { src: 'Where is the nearest water station?', tgt: '¿Dónde está la estación de agua más cercana?' },
-      { src: 'Thank you very much for your help.', tgt: 'Muchas gracias por tu ayuda.' },
-      { src: 'Do you need any medical assistance?', tgt: '¿Necesitas alguna asistencia médica?' },
-    ];
-    const DEMO_ES_TO_EN = [
-      { src: 'Hola, necesito ayuda con esta dirección.', tgt: 'Hello, I need help with this address.' },
-      { src: '¿A qué hora abre la clínica mañana?', tgt: 'What time does the clinic open tomorrow?' },
-      { src: 'Gracias, todo está bien por ahora.', tgt: 'Thank you, everything is fine for now.' },
-      { src: '¿Tiene señal de teléfono aquí?', tgt: 'Do you have phone signal here?' },
-    ];
-
-    /**
-     * Append a timestamped entry to the on-screen debug log panel.
-     */
-    function logEvent(msg, level = 'info') {
-      const now = new Date();
-      const ts = now.toTimeString().split(' ')[0];
-      const line = document.createElement('div');
-      const colorClass =
-        level === 'error'
-          ? 'text-red-400'
-          : level === 'warn'
-          ? 'text-amber-300'
-          : level === 'ok'
-          ? 'text-emerald-400'
-          : 'text-slate-300';
-      line.className = `${colorClass} break-words`;
-      line.textContent = `[${ts}] ${msg}`;
-      debugLogEl.appendChild(line);
-      debugLogEl.scrollTop = debugLogEl.scrollHeight;
-      logCount += 1;
-      logCountEl.textContent = String(logCount);
-      if (level === 'error') {
-        debugPanel.open = true;
-      }
-    }
-
-    clearLogBtn.addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      debugLogEl.innerHTML = '';
-      logCount = 0;
-      logCountEl.textContent = '0';
-      logEvent('Log cleared.');
-    });
-
-    /**
-     * Show or clear the non-blocking inline notice banner.
-     */
-    function showNotice(msg) {
-      noticeBox.textContent = msg;
-      noticeBox.classList.remove('hidden');
-    }
-
-    function clearNotice() {
-      noticeBox.textContent = '';
-      noticeBox.classList.add('hidden');
-    }
-
-    /**
-     * Helper to update the status badge text and style.
-     */
-    function setStatus(text, stateClass = '') {
-      statusEl.className = stateClass ? `badge ${stateClass}` : 'badge';
-      statusEl.textContent = text;
-    }
-
-    /**
-     * Update the progress bar and status hint text.
-     */
-    function setProgress(pct, label) {
-      pwrap.style.display = 'block';
-      pbar.style.width = `${Math.min(100, Math.round(pct))}%`;
-      if (label) hintEl.textContent = label;
-    }
-
-    /**
-     * Toggle Demo Mode for instant testing inside sandboxed iframes.
-     */
-    demoToggle.addEventListener('change', () => {
-      demoMode = demoToggle.checked;
-      clearNotice();
-      if (demoMode) {
-        modelSetupWrap.classList.add('hidden');
-        btnEn.disabled = false;
-        btnEs.disabled = false;
-        setStatus('Demo Mode Active', 'demo');
-        srcOut.textContent = '';
-        tgtOut.textContent = 'Demo Mode ready.';
-        hintEl.textContent = 'Hold ENGLISH or ESPAÑOL below to simulate offline translation.';
-        logEvent('Demo Mode enabled (no Hugging Face download required).', 'ok');
-      } else {
-        modelSetupWrap.classList.remove('hidden');
-        if (asr && enToEs && esToEn) {
-          setStatus('Offline Ready (WASM)', 'ready');
-          btnEn.disabled = false;
-          btnEs.disabled = false;
-        } else if (asr) {
-          setStatus('STT Ready (Test Mode)', 'ready');
-          btnEn.disabled = false;
-          btnEs.disabled = false;
-        } else {
-          setStatus('Models Not Loaded', '');
-          btnEn.disabled = true;
-          btnEs.disabled = true;
-          tgtOut.textContent = 'Tap "Download Offline Models" or toggle Demo Mode.';
-          hintEl.textContent = 'Once cached, works 100% offline with zero cell signal.';
-        }
-        logEvent('Demo Mode disabled.');
-      }
-    });
-
-    /**
-     * Pull the latest UI version using a cache-busting reload.
-     * Clears any non-model Service Worker caches while preserving cached
-     * Hugging Face / Transformers.js offline AI models intact.
-     */
-    async function pullLatestVersion() {
-      updateBtn.disabled = true;
-      updateBtn.textContent = 'Refreshing…';
-      showNotice(
-        'Pulling latest version from server… Your cached offline AI models remain intact.'
-      );
-      logEvent('Pulling latest version (cache-busting reload)…');
-
-      try {
-        if ('serviceWorker' in navigator) {
-          const regs = await navigator.serviceWorker.getRegistrations();
-          await Promise.all(regs.map((r) => r.update().catch(() => {})));
-        }
-        if ('caches' in window) {
-          const keys = await caches.keys();
-          const shellKeys = keys.filter(
-            (k) =>
-              !k.toLowerCase().includes('transformers') &&
-              !k.toLowerCase().includes('huggingface') &&
-              !k.toLowerCase().includes('onnx')
-          );
-          await Promise.all(shellKeys.map((k) => caches.delete(k).catch(() => {})));
-        }
-        const url = new URL(window.location.href);
-        url.searchParams.set('v', Date.now().toString());
-        window.location.replace(url.toString());
-      } catch (err) {
-        logEvent(`Update fallback reload: ${err?.message || err}`, 'warn');
-        window.location.reload();
-      }
-    }
-
-    updateBtn.addEventListener('click', pullLatestVersion);
-
-    /**
-     * Convert a recorded audio Blob into a 16kHz mono Float32Array for Whisper.
-     * Always closes AudioContext in finally to prevent memory leaks on iOS.
-     */
-    async function blobToFloat32(blob) {
-      const arrayBuf = await blob.arrayBuffer();
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) {
-        throw new Error('AudioContext is not supported in this browser.');
-      }
-      const audioCtx = new AudioCtx({ sampleRate: 16000 });
-      try {
-        const decoded = await audioCtx.decodeAudioData(arrayBuf);
-        const channelData = decoded.getChannelData(0);
-        if (decoded.sampleRate === 16000) {
-          return new Float32Array(channelData);
-        }
-        // Linear resampling to 16kHz mono if browser ignored sampleRate option
-        const ratio = decoded.sampleRate / 16000;
-        const outLength = Math.floor(channelData.length / ratio);
-        const out = new Float32Array(outLength);
-        for (let i = 0; i < outLength; i++) {
-          const idx = i * ratio;
-          const lo = Math.floor(idx);
-          const hi = Math.min(lo + 1, channelData.length - 1);
-          const frac = idx - lo;
-          out[i] = channelData[lo] * (1 - frac) + channelData[hi] * frac;
-        }
-        return out;
-      } finally {
-        await audioCtx.close().catch(() => {});
-      }
-    }
-
-    /**
-     * Speak text out loud using the device's built-in SpeechSynthesis API.
-     * Prefers local es-MX / es-US / es or en-US / en voices.
-     */
-    function speakText(text, langCode = 'es-MX') {
-      if (!('speechSynthesis' in window) || !text) {
-        logEvent('SpeechSynthesis unavailable or empty text.', 'warn');
-        return;
-      }
-      try {
-        window.speechSynthesis.cancel();
-        const utter = new SpeechSynthesisUtterance(text);
-        utter.lang = langCode;
-        utter.rate = 0.98;
-        const voices = window.speechSynthesis.getVoices() || [];
-        const prefix = langCode.slice(0, 2).toLowerCase();
-        const preferred =
-          voices.find((v) => v.lang.toLowerCase() === langCode.toLowerCase()) ||
-          voices.find((v) => v.lang.toLowerCase().startsWith(prefix) && v.localService) ||
-          voices.find((v) => v.lang.toLowerCase().startsWith(prefix));
-        if (preferred) {
-          utter.voice = preferred;
-          logEvent(`TTS speaking with voice: ${preferred.name} (${preferred.lang})`);
-        } else {
-          logEvent(`TTS speaking with default system voice (${langCode})`);
-        }
-        utter.onerror = (e) => {
-          logEvent(`TTS error: ${e.error || 'unknown'}`, 'warn');
-        };
-        window.speechSynthesis.speak(utter);
-      } catch (err) {
-        logEvent(`TTS failed: ${err?.message || err}`, 'warn');
-      }
-    }
-
-    // Ensure voice list warms up on browsers that load voices asynchronously
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.onvoiceschanged = () => {
-        const count = window.speechSynthesis.getVoices().length;
-        if (count > 0) logEvent(`System voices ready (${count} detected).`);
-      };
-    }
-
-    replayBtn.addEventListener('click', () => {
-      if (lastSpoken.text) {
-        speakText(lastSpoken.text, lastSpoken.lang);
-      }
-    });
-
-    /**
-     * Test Voice button: unlocks iOS speechSynthesis and logs detected EN/ES voices.
-     */
-    testVoiceBtn.addEventListener('click', () => {
-      if (!('speechSynthesis' in window)) {
-        showNotice('SpeechSynthesis API is not available in this browser.');
-        logEvent('SpeechSynthesis API not available.', 'error');
-        return;
-      }
-      const voices = window.speechSynthesis.getVoices() || [];
-      const enVoices = voices.filter((v) => v.lang.toLowerCase().startsWith('en'));
-      const esVoices = voices.filter((v) => v.lang.toLowerCase().startsWith('es'));
-      debugPanel.open = true;
-      logEvent(
-        `Detected voices: ${enVoices.length} EN, ${esVoices.length} ES (${voices.length} total).`,
-        'ok'
-      );
-      if (esVoices.length > 0) {
-        logEvent(`Sample ES voice: ${esVoices[0].name} [${esVoices[0].lang}]`);
-      }
-      speakText('Audio listo. Voice test ready.', 'es-MX');
-      hintEl.textContent = `Voices: ${enVoices.length} EN, ${esVoices.length} ES detected.`;
-    });
-
-    /**
-     * Rotate display card 180 degrees so someone across from you can read it.
-     */
-    flipBtn.addEventListener('click', () => {
-      flipped = !flipped;
-      displayEl.style.transform = flipped ? 'rotate(180deg)' : 'none';
-    });
-
-    /**
-     * Pick the safest supported MediaRecorder MIME type for iOS Safari / Chrome.
-     */
-    function getSupportedMimeType() {
-      if (typeof MediaRecorder === 'undefined') return '';
-      const candidates = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'];
-      for (const mime of candidates) {
-        try {
-          if (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(mime)) {
-            return mime;
-          }
-        } catch {}
-      }
-      return '';
-    }
-
-    /**
-     * Download and initialize all 3 quantized ONNX models sequentially on WASM.
-     * Includes a "Whisper Ready (Test Mode)" checkpoint right after step 1/3.
-     */
-    async function loadModels() {
-      clearNotice();
-      setupBtn.disabled = true;
-      setStatus('Downloading…', 'loading');
-      tgtOut.textContent = 'Caching offline models (WASM q8)…';
-      debugPanel.open = true;
-      logEvent('Starting model load sequence (forced device: wasm, dtype: q8).');
-
-      const progressCb = (p) => {
-        if (p.status === 'progress' && p.total) {
-          const pct = (p.loaded / p.total) * 100;
-          setProgress(pct, `Caching ${p.file} (${Math.round(pct)}%)`);
-        } else if (p.status === 'done' && p.file) {
-          logEvent(`Cached file: ${p.file}`);
-        }
-      };
-
-      // --- Step 1/3: Speech-to-Text (Whisper Tiny) ---
-      try {
-        hintEl.textContent = '1/3 Loading Speech Recognition (Whisper Tiny, WASM q8)…';
-        logEvent('1/3 Loading onnx-community/whisper-tiny (wasm, q8)…');
-        asr = await pipeline('automatic-speech-recognition', 'onnx-community/whisper-tiny', {
-          device: 'wasm',
-          dtype: 'q8',
-          progress_callback: progressCb,
-        });
-        logEvent('1/3 Whisper Tiny loaded! Enabling Whisper Ready (Test Mode) checkpoint.', 'ok');
-
-        btnEn.disabled = false;
-        btnEs.disabled = false;
-        setStatus('STT Ready (Test Mode)', 'ready');
-        tgtOut.textContent = 'Whisper ready — loading translators…';
-      } catch (err) {
-        const msg = err?.message || String(err);
-        logEvent(`1/3 Whisper FAILED: ${msg}`, 'error');
-        setStatus('Load Failed (1/3)', 'error');
-        tgtOut.textContent = 'Could not load Whisper STT model.';
-        hintEl.textContent = msg;
-        showNotice(
-          'Step 1/3 failed. Sandboxed preview iframes often block Hugging Face caching or WASM. Toggle Demo Mode above to test the UI, or deploy to HTTPS (GitHub Pages) for full offline mode.'
-        );
-        setupBtn.disabled = false;
-        return;
-      }
-
-      // --- Step 2/3: English -> Spanish Translation ---
-      try {
-        hintEl.textContent = '2/3 Loading English → Spanish model (WASM q8)…';
-        logEvent('2/3 Loading Xenova/opus-mt-en-es (wasm, q8)…');
-        try {
-          enToEs = await pipeline('translation', 'Xenova/opus-mt-en-es', {
-            device: 'wasm',
-            dtype: 'q8',
-            progress_callback: progressCb,
-          });
-        } catch (q8Err) {
-          logEvent(`2/3 q8 failed (${q8Err?.message}), retrying default wasm dtype…`, 'warn');
-          enToEs = await pipeline('translation', 'Xenova/opus-mt-en-es', {
-            device: 'wasm',
-            progress_callback: progressCb,
-          });
-        }
-        logEvent('2/3 EN → ES translation model loaded.', 'ok');
-      } catch (err) {
-        const msg = err?.message || String(err);
-        logEvent(`2/3 EN → ES FAILED: ${msg}`, 'error');
-        showNotice(
-          `EN → ES translation model failed (${msg}). Whisper STT Test Mode remains active.`
-        );
-      }
-
-      // --- Step 3/3: Spanish -> English Translation ---
-      try {
-        hintEl.textContent = '3/3 Loading Spanish → English model (WASM q8)…';
-        logEvent('3/3 Loading Xenova/opus-mt-es-en (wasm, q8)…');
-        try {
-          esToEn = await pipeline('translation', 'Xenova/opus-mt-es-en', {
-            device: 'wasm',
-            dtype: 'q8',
-            progress_callback: progressCb,
-          });
-        } catch (q8Err) {
-          logEvent(`3/3 q8 failed (${q8Err?.message}), retrying default wasm dtype…`, 'warn');
-          esToEn = await pipeline('translation', 'Xenova/opus-mt-es-en', {
-            device: 'wasm',
-            progress_callback: progressCb,
-          });
-        }
-        logEvent('3/3 ES → EN translation model loaded.', 'ok');
-      } catch (err) {
-        const msg = err?.message || String(err);
-        logEvent(`3/3 ES → EN FAILED: ${msg}`, 'error');
-        showNotice(
-          `ES → EN translation model failed (${msg}). Loaded models remain usable.`
-        );
-      }
-
-      pwrap.style.display = 'none';
-      if (asr && enToEs && esToEn) {
-        setupBtn.style.display = 'none';
-        setStatus('Offline Ready (WASM)', 'ready');
-        srcOut.textContent = '';
-        tgtOut.textContent = 'Ready.';
-        hintEl.textContent = 'Hold ENGLISH or ESPAÑOL below to translate.';
-        logEvent('All 3 offline models ready (WASM).', 'ok');
-      } else if (asr) {
-        setStatus('STT Ready (Partial)', 'loading');
-        tgtOut.textContent = 'STT Ready (Test Mode).';
-        hintEl.textContent = 'Check Debug Log for failed translator. Hold a button to test STT.';
-        setupBtn.disabled = false;
-        setupBtn.textContent = 'Retry Failed Models';
-      }
-    }
-
-    setupBtn.addEventListener('click', loadModels);
-
-    /**
-     * Simulated offline translation step for Demo Mode.
-     */
-    function runDemoTranslation(direction) {
-      const list = direction === 'en-es' ? DEMO_EN_TO_ES : DEMO_ES_TO_EN;
-      const sample =
-        direction === 'en-es'
-          ? list[demoIdxEn++ % list.length]
-          : list[demoIdxEs++ % list.length];
-      srcOut.textContent = sample.src;
-      tgtOut.textContent = sample.tgt;
-      const targetLang = direction === 'en-es' ? 'es-MX' : 'en-US';
-      lastSpoken = { text: sample.tgt, lang: targetLang };
-      replayBtn.disabled = false;
-      speakText(sample.tgt, targetLang);
-      hintEl.textContent =
-        direction === 'en-es' ? 'Demo: Translated to Spanish' : 'Demo: Translated to English';
-      setStatus('Demo Mode Active', 'demo');
-      logEvent(`Demo (${direction}): "${sample.src}" → "${sample.tgt}"`, 'ok');
-    }
-
-    /**
-     * Run full offline STT -> Translate -> TTS pipeline (or STT-only in Test Mode).
-     */
-    async function processAudio(blob, direction) {
-      if (!blob || blob.size < 256) {
-        hintEl.textContent = 'Recording too short. Hold the button while speaking.';
-        logEvent('Skipped empty/tiny audio recording.', 'warn');
-        setStatus(enToEs && esToEn ? 'Offline Ready (WASM)' : 'STT Ready (Test Mode)', 'ready');
-        return;
-      }
-
-      setStatus('Translating…', 'loading');
-      hintEl.textContent = 'Running locally on device (WASM)…';
-      logEvent(`Processing audio (${Math.round(blob.size / 1024)} KB, dir: ${direction})…`);
-
-      try {
-        const audio = await blobToFloat32(blob);
-        const srcLang = direction === 'en-es' ? 'english' : 'spanish';
-
-        // 1. Speech-to-Text
-        const sttRes = await asr(audio, { language: srcLang, task: 'transcribe' });
-        const spoken = (sttRes?.text || '').trim();
-        if (!spoken) {
-          hintEl.textContent = 'No speech detected. Hold and speak closer to the mic.';
-          logEvent('STT returned empty transcript.', 'warn');
-          setStatus(enToEs && esToEn ? 'Offline Ready (WASM)' : 'STT Ready (Test Mode)', 'ready');
-          return;
-        }
-        srcOut.textContent = spoken;
-        logEvent(`STT (${srcLang}): "${spoken}"`, 'ok');
-
-        // 2. Translate (or skip gracefully if in STT Test Mode)
-        const translator = direction === 'en-es' ? enToEs : esToEn;
-        if (!translator) {
-          tgtOut.textContent = spoken;
-          hintEl.textContent = `STT Test Mode: translation skipped (${direction.toUpperCase()} model not loaded).`;
-          logEvent(`Translation skipped: ${direction.toUpperCase()} model not loaded.`, 'warn');
-          setStatus('STT Ready (Test Mode)', 'ready');
-          return;
-        }
-
-        const trRes = await translator(spoken);
-        const translated = (trRes?.[0]?.translation_text || '').trim();
-        tgtOut.textContent = translated || '(No translation returned)';
-        logEvent(`Translated (${direction}): "${translated}"`, 'ok');
-
-        // 3. Speak
-        const targetLang = direction === 'en-es' ? 'es-MX' : 'en-US';
-        lastSpoken = { text: translated, lang: targetLang };
-        replayBtn.disabled = !translated;
-        if (translated) speakText(translated, targetLang);
-
-        hintEl.textContent =
-          direction === 'en-es' ? 'Translated to Spanish' : 'Translated to English';
-        setStatus(enToEs && esToEn ? 'Offline Ready (WASM)' : 'STT Ready (Partial)', 'ready');
-      } catch (err) {
-        const msg = err?.message || String(err);
-        logEvent(`Pipeline error: ${msg}`, 'error');
-        hintEl.textContent = 'Error: ' + msg;
-        setStatus(enToEs && esToEn ? 'Offline Ready (WASM)' : 'STT Ready (Test Mode)', 'ready');
-      }
-    }
-
-    /**
-     * Start capturing microphone audio (or Demo listening indicator) on pointerdown.
-     */
-    async function startRecording(dir, btn) {
-      if (demoMode) {
-        activeDir = dir;
-        btn.classList.add('recording');
-        hintEl.textContent = 'Demo: Listening… Release to translate';
-        return;
-      }
-      if (!asr) return;
-      if (mediaRecorder && mediaRecorder.state === 'recording') return;
-      clearNotice();
-      activeDir = dir;
-      audioChunks = [];
-      btn.classList.add('recording');
-      hintEl.textContent = 'Listening… Release to translate';
-
-      try {
-        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-          throw new Error('Microphone API unavailable in this browser/iframe context.');
-        }
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        const mimeType = getSupportedMimeType();
-        mediaRecorder = mimeType
-          ? new MediaRecorder(stream, { mimeType })
-          : new MediaRecorder(stream);
-        mediaRecorder.ondataavailable = (e) => {
-          if (e.data && e.data.size > 0) audioChunks.push(e.data);
-        };
-        mediaRecorder.onstop = () => {
-          stream.getTracks().forEach((t) => t.stop());
-          const blob = new Blob(audioChunks, {
-            type: mediaRecorder.mimeType || mimeType || 'audio/webm',
-          });
-          processAudio(blob, activeDir);
-        };
-        mediaRecorder.start();
-        logEvent(`Mic recording started (${dir}, mime: ${mediaRecorder.mimeType || 'default'}).`);
-      } catch (err) {
-        const msg = err?.message || 'Permission denied';
-        logEvent(`Mic error: ${msg}`, 'error');
-        btn.classList.remove('recording');
-        hintEl.textContent = 'Microphone access blocked.';
-        showNotice(`Mic error: ${msg}. Try Demo Mode or open over HTTPS (GitHub Pages).`);
-      }
-    }
-
-    /**
-     * Stop capturing audio on pointerup/pointercancel/lostpointercapture.
-     */
-    function stopRecording(btn) {
-      const wasRecording = btn.classList.contains('recording');
-      btn.classList.remove('recording');
-      if (demoMode && wasRecording) {
-        runDemoTranslation(activeDir || 'en-es');
-        return;
-      }
-      if (mediaRecorder && mediaRecorder.state === 'recording') {
-        mediaRecorder.stop();
-      }
-    }
-
-    // Bind pointer capture + iOS long-press prevention events on both PTT buttons
-    for (const [btn, dir] of [
-      [btnEn, 'en-es'],
-      [btnEs, 'es-en'],
-    ]) {
-      btn.addEventListener('contextmenu', (e) => e.preventDefault());
-      btn.addEventListener('selectstart', (e) => e.preventDefault());
-      btn.addEventListener('pointerdown', (e) => {
-        e.preventDefault();
-        try {
-          btn.setPointerCapture(e.pointerId);
-        } catch {}
-        startRecording(dir, btn);
-      });
-      btn.addEventListener('pointerup', (e) => {
-        e.preventDefault();
-        stopRecording(btn);
-      });
-      btn.addEventListener('pointercancel', () => stopRecording(btn));
-      btn.addEventListener('lostpointercapture', () => {
-        if (btn.classList.contains('recording')) {
-          stopRecording(btn);
-        }
-      });
-    }
-
-    logEvent('Field Translator initialized. Toggle Demo Mode for sandbox testing or download offline models.');
-  </script>
-</body>
-</html>
+  <header>
+    <div class="app-title" id="
