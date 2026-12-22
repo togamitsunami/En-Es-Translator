@@ -200,6 +200,30 @@
     </button>
   </div>
 
+  <!-- Collapsible Step-by-Step Debug Log Panel -->
+  <details
+    id="debug-panel"
+    class="w-full max-w-2xl mx-auto rounded-xl bg-[#0e131d] border border-white/10 text-xs overflow-hidden"
+  >
+    <summary class="flex items-center justify-between px-3 py-2 cursor-pointer text-slate-300 font-semibold select-none hover:bg-white/5">
+      <span class="flex items-center gap-2">
+        <span>Debug Log</span>
+        <span id="log-count" class="px-1.5 py-0.5 rounded bg-slate-800 text-[10px] text-slate-400 font-mono">0</span>
+      </span>
+      <button
+        id="clear-log-btn"
+        type="button"
+        class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-medium border border-white/10"
+      >
+        Clear Log
+      </button>
+    </summary>
+    <div
+      id="debug-log"
+      class="max-h-36 overflow-y-auto px-3 py-2 font-mono text-[11px] leading-relaxed text-slate-300 border-t border-white/10 space-y-1 bg-black/30 select-text"
+    ></div>
+  </details>
+
   <!-- Main Translation Display Card -->
   <main id="display" class="w-full max-w-2xl mx-auto">
     <div class="source-text" id="src-out"></div>
@@ -259,6 +283,10 @@
     const tgtOut = document.getElementById('tgt-out');
     const hintEl = document.getElementById('hint');
     const noticeBox = document.getElementById('notice-box');
+    const debugPanel = document.getElementById('debug-panel');
+    const debugLogEl = document.getElementById('debug-log');
+    const logCountEl = document.getElementById('log-count');
+    const clearLogBtn = document.getElementById('clear-log-btn');
     const btnEn = document.getElementById('btn-en');
     const btnEs = document.getElementById('btn-es');
     const replayBtn = document.getElementById('replay-btn');
@@ -268,12 +296,48 @@
     let asr = null;
     let enToEs = null;
     let esToEn = null;
+    let logCount = 0;
     let lastSpoken = { text: '', lang: 'es-ES' };
     let flipped = false;
 
     let mediaRecorder = null;
     let audioChunks = [];
     let activeDir = null;
+
+    /**
+     * Append a timestamped entry to the on-screen debug log panel.
+     */
+    function logEvent(msg, level = 'info') {
+      const now = new Date();
+      const ts = now.toTimeString().split(' ')[0];
+      const line = document.createElement('div');
+      const colorClass =
+        level === 'error'
+          ? 'text-red-400'
+          : level === 'warn'
+          ? 'text-amber-300'
+          : level === 'ok'
+          ? 'text-emerald-400'
+          : 'text-slate-300';
+      line.className = `${colorClass} break-words`;
+      line.textContent = `[${ts}] ${msg}`;
+      debugLogEl.appendChild(line);
+      debugLogEl.scrollTop = debugLogEl.scrollHeight;
+      logCount += 1;
+      logCountEl.textContent = String(logCount);
+      if (level === 'error') {
+        debugPanel.open = true;
+      }
+    }
+
+    clearLogBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      debugLogEl.innerHTML = '';
+      logCount = 0;
+      logCountEl.textContent = '0';
+      logEvent('Log cleared.');
+    });
 
     /**
      * Show a non-blocking inline notice (safe for sandboxed iframes).
@@ -331,21 +395,6 @@
     updateBtn.addEventListener('click', pullLatestVersion);
 
     /**
-     * Detect WebGPU if available, otherwise fall back cleanly to WASM.
-     */
-    async function pickDevice() {
-      if (navigator.gpu) {
-        try {
-          const adapter = await navigator.gpu.requestAdapter();
-          if (adapter) return 'webgpu';
-        } catch (e) {
-          console.warn('WebGPU unavailable, falling back to WASM:', e);
-        }
-      }
-      return 'wasm';
-    }
-
-    /**
      * Update the progress bar and status hint text.
      */
     function setProgress(pct, label) {
@@ -355,65 +404,132 @@
     }
 
     /**
-     * Download and initialize all 3 quantized ONNX models sequentially.
+     * Helper to update the status badge text and style.
+     */
+    function setStatus(text, stateClass = '') {
+      statusEl.className = stateClass ? `badge ${stateClass}` : 'badge';
+      statusEl.textContent = text;
+    }
+
+    /**
+     * Download and initialize all 3 quantized ONNX models sequentially on WASM.
+     * Includes a "Whisper Ready (Test Mode)" checkpoint right after step 1/3.
      */
     async function loadModels() {
       clearNotice();
       setupBtn.disabled = true;
-      statusEl.className = 'badge loading';
-      statusEl.textContent = 'Downloading…';
-      tgtOut.textContent = 'Caching offline models…';
+      setStatus('Downloading…', 'loading');
+      tgtOut.textContent = 'Caching offline models (WASM q8)…';
+      debugPanel.open = true;
+      logEvent('Starting model load sequence (forced device: wasm, dtype: q8).');
 
+      const progressCb = (p) => {
+        if (p.status === 'progress' && p.total) {
+          const pct = (p.loaded / p.total) * 100;
+          setProgress(pct, `Caching ${p.file} (${Math.round(pct)}%)`);
+        } else if (p.status === 'done' && p.file) {
+          logEvent(`Cached file: ${p.file}`);
+        }
+      };
+
+      // --- Step 1/3: Speech-to-Text (Whisper Tiny) ---
       try {
-        const device = await pickDevice();
-        const progressCb = (p) => {
-          if (p.status === 'progress' && p.total) {
-            const pct = (p.loaded / p.total) * 100;
-            setProgress(pct, `Caching ${p.file} (${Math.round(pct)}%)`);
-          }
-        };
-
-        // 1. Speech-to-Text (Whisper Tiny)
-        hintEl.textContent = '1/3 Loading Speech Recognition (Whisper Tiny)…';
+        hintEl.textContent = '1/3 Loading Speech Recognition (Whisper Tiny, WASM q8)…';
+        logEvent('1/3 Loading onnx-community/whisper-tiny (wasm, q8)…');
         asr = await pipeline('automatic-speech-recognition', 'onnx-community/whisper-tiny', {
-          device,
-          dtype: device === 'webgpu' ? 'fp32' : 'q8',
-          progress_callback: progressCb,
-        });
-
-        // 2. English -> Spanish Translation
-        hintEl.textContent = '2/3 Loading English → Spanish model…';
-        enToEs = await pipeline('translation', 'Xenova/opus-mt-en-es', {
           device: 'wasm',
+          dtype: 'q8',
           progress_callback: progressCb,
         });
+        logEvent('1/3 Whisper Tiny loaded successfully! Enabling STT Test Mode checkpoint.', 'ok');
 
-        // 3. Spanish -> English Translation
-        hintEl.textContent = '3/3 Loading Spanish → English model…';
-        esToEn = await pipeline('translation', 'Xenova/opus-mt-es-en', {
-          device: 'wasm',
-          progress_callback: progressCb,
-        });
+        // Checkpoint: Enable Push-to-Talk buttons immediately for STT testing
+        btnEn.disabled = false;
+        btnEs.disabled = false;
+        setStatus('STT Ready (Test Mode)', 'ready');
+        tgtOut.textContent = 'Whisper ready — loading translators…';
+      } catch (err) {
+        const msg = err?.message || String(err);
+        console.error('Step 1/3 Whisper load error:', err);
+        logEvent(`1/3 Whisper FAILED: ${msg}`, 'error');
+        setStatus('Load Failed (1/3)', 'error');
+        tgtOut.textContent = 'Could not load Whisper STT model.';
+        hintEl.textContent = msg;
+        showNotice(
+          'Step 1/3 (Whisper Tiny) failed. Sandboxed previews or strict storage policies can block Hugging Face downloads. Host on HTTPS (e.g., GitHub Pages) to cache locally.'
+        );
+        setupBtn.disabled = false;
+        return;
+      }
 
-        pwrap.style.display = 'none';
+      // --- Step 2/3: English -> Spanish Translation ---
+      try {
+        hintEl.textContent = '2/3 Loading English → Spanish model (WASM q8)…';
+        logEvent('2/3 Loading Xenova/opus-mt-en-es (wasm, q8)…');
+        try {
+          enToEs = await pipeline('translation', 'Xenova/opus-mt-en-es', {
+            device: 'wasm',
+            dtype: 'q8',
+            progress_callback: progressCb,
+          });
+        } catch (q8Err) {
+          logEvent(`2/3 q8 failed (${q8Err?.message}), retrying default wasm dtype…`, 'warn');
+          enToEs = await pipeline('translation', 'Xenova/opus-mt-en-es', {
+            device: 'wasm',
+            progress_callback: progressCb,
+          });
+        }
+        logEvent('2/3 EN → ES translation model loaded.', 'ok');
+      } catch (err) {
+        const msg = err?.message || String(err);
+        console.error('Step 2/3 EN->ES load error:', err);
+        logEvent(`2/3 EN → ES FAILED: ${msg}`, 'error');
+        showNotice(
+          `EN → ES translation model failed to load (${msg}). Whisper STT Test Mode remains active.`
+        );
+      }
+
+      // --- Step 3/3: Spanish -> English Translation ---
+      try {
+        hintEl.textContent = '3/3 Loading Spanish → English model (WASM q8)…';
+        logEvent('3/3 Loading Xenova/opus-mt-es-en (wasm, q8)…');
+        try {
+          esToEn = await pipeline('translation', 'Xenova/opus-mt-es-en', {
+            device: 'wasm',
+            dtype: 'q8',
+            progress_callback: progressCb,
+          });
+        } catch (q8Err) {
+          logEvent(`3/3 q8 failed (${q8Err?.message}), retrying default wasm dtype…`, 'warn');
+          esToEn = await pipeline('translation', 'Xenova/opus-mt-es-en', {
+            device: 'wasm',
+            progress_callback: progressCb,
+          });
+        }
+        logEvent('3/3 ES → EN translation model loaded.', 'ok');
+      } catch (err) {
+        const msg = err?.message || String(err);
+        console.error('Step 3/3 ES->EN load error:', err);
+        logEvent(`3/3 ES → EN FAILED: ${msg}`, 'error');
+        showNotice(
+          `ES → EN translation model failed to load (${msg}). Loaded models remain usable.`
+        );
+      }
+
+      pwrap.style.display = 'none';
+      if (asr && enToEs && esToEn) {
         setupBtn.style.display = 'none';
-        statusEl.className = 'badge ready';
-        statusEl.textContent = `Offline Ready (${device.toUpperCase()})`;
+        setStatus('Offline Ready (WASM)', 'ready');
         srcOut.textContent = '';
         tgtOut.textContent = 'Ready.';
         hintEl.textContent = 'Hold ENGLISH or ESPAÑOL below to translate.';
-        btnEn.disabled = false;
-        btnEs.disabled = false;
-      } catch (err) {
-        console.error('Model load error:', err);
-        statusEl.className = 'badge error';
-        statusEl.textContent = 'Load Failed';
-        tgtOut.textContent = 'Could not load models.';
-        hintEl.textContent = err?.message || 'Unknown error during model download.';
-        showNotice(
-          'Sandboxed previews or strict network/storage policies can block large Hugging Face model downloads. If this fails here, host the file on HTTPS (e.g., GitHub Pages) to run and cache locally.'
-        );
+        logEvent('All 3 offline models ready (WASM).', 'ok');
+      } else if (asr) {
+        setStatus('STT Ready (Partial)', 'loading');
+        tgtOut.textContent = 'STT Ready (Test Mode).';
+        hintEl.textContent = 'One or both translation models failed; check Debug Log. Hold a button to test transcription.';
         setupBtn.disabled = false;
+        setupBtn.textContent = 'Retry Failed Models';
       }
     }
 
@@ -428,59 +544,12 @@
     });
 
     /**
-     * Speak text out loud using the browser's built-in SpeechSynthesis.
-     */
-    function speakText(text, langCode) {
-      if (!('speechSynthesis' in window) || !text) return;
-      try {
-        window.speechSynthesis.cancel();
-        const utter = new SpeechSynthesisUtterance(text);
-        utter.lang = langCode;
-        const voices = window.speechSynthesis.getVoices();
-        const match = voices.find((v) =>
-          v.lang.toLowerCase().startsWith(langCode.slice(0, 2))
-        );
-        if (match) utter.voice = match;
-        utter.rate = 0.98;
-        window.speechSynthesis.speak(utter);
-      } catch (err) {
-        console.warn('Speech synthesis error:', err);
-      }
-    }
-
-    replayBtn.addEventListener('click', () => {
-      speakText(lastSpoken.text, lastSpoken.lang);
-    });
-
-    /**
-     * Convert recorded audio Blob to a 16kHz mono Float32Array for Whisper.
-     */
-    async function blobToFloat32(blob) {
-      const arrayBuf = await blob.arrayBuffer();
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      const audioCtx = new AudioCtx({ sampleRate: 16000 });
-      try {
-        const decoded = await audioCtx.decodeAudioData(arrayBuf);
-        const raw = decoded.getChannelData(0);
-        if (decoded.sampleRate === 16000) return raw;
-        const ratio = decoded.sampleRate / 16000;
-        const out = new Float32Array(Math.floor(raw.length / ratio));
-        for (let i = 0; i < out.length; i++) {
-          out[i] = raw[Math.floor(i * ratio)];
-        }
-        return out;
-      } finally {
-        audioCtx.close().catch(() => {});
-      }
-    }
-
-    /**
-     * Run full offline STT -> Translate -> TTS pipeline.
+     * Run full offline STT -> Translate -> TTS pipeline (or STT-only in Test Mode).
      */
     async function processAudio(blob, direction) {
-      statusEl.className = 'badge loading';
-      statusEl.textContent = 'Translating…';
-      hintEl.textContent = 'Running locally on device…';
+      setStatus('Translating…', 'loading');
+      hintEl.textContent = 'Running locally on device (WASM)…';
+      logEvent(`Processing audio (${Math.round(blob.size / 1024)} KB, dir: ${direction})…`);
 
       try {
         const audio = await blobToFloat32(blob);
@@ -491,17 +560,27 @@
         const spoken = (sttRes?.text || '').trim();
         if (!spoken) {
           hintEl.textContent = 'No speech detected. Hold and speak closer to the mic.';
-          statusEl.className = 'badge ready';
-          statusEl.textContent = 'Offline Ready';
+          logEvent('STT returned empty transcript.', 'warn');
+          setStatus(enToEs && esToEn ? 'Offline Ready (WASM)' : 'STT Ready (Test Mode)', 'ready');
           return;
         }
         srcOut.textContent = spoken;
+        logEvent(`STT (${srcLang}): "${spoken}"`, 'ok');
 
-        // 2. Translate
+        // 2. Translate (or skip gracefully if in STT Test Mode)
         const translator = direction === 'en-es' ? enToEs : esToEn;
+        if (!translator) {
+          tgtOut.textContent = spoken;
+          hintEl.textContent = `STT Test Mode: translation skipped (${direction.toUpperCase()} model not loaded).`;
+          logEvent(`Translation skipped: ${direction.toUpperCase()} model is not loaded.`, 'warn');
+          setStatus('STT Ready (Test Mode)', 'ready');
+          return;
+        }
+
         const trRes = await translator(spoken);
         const translated = (trRes?.[0]?.translation_text || '').trim();
         tgtOut.textContent = translated || '(No translation returned)';
+        logEvent(`Translated (${direction}): "${translated}"`, 'ok');
 
         // 3. Speak
         const targetLang = direction === 'en-es' ? 'es-MX' : 'en-US';
@@ -511,13 +590,13 @@
 
         hintEl.textContent =
           direction === 'en-es' ? 'Translated to Spanish' : 'Translated to English';
-        statusEl.className = 'badge ready';
-        statusEl.textContent = 'Offline Ready';
+        setStatus(enToEs && esToEn ? 'Offline Ready (WASM)' : 'STT Ready (Partial)', 'ready');
       } catch (err) {
+        const msg = err?.message || String(err);
         console.error('Translation pipeline error:', err);
-        hintEl.textContent = 'Error: ' + (err?.message || 'Processing failed.');
-        statusEl.className = 'badge ready';
-        statusEl.textContent = 'Offline Ready';
+        logEvent(`Pipeline error: ${msg}`, 'error');
+        hintEl.textContent = 'Error: ' + msg;
+        setStatus(enToEs && esToEn ? 'Offline Ready (WASM)' : 'STT Ready (Test Mode)', 'ready');
       }
     }
 
@@ -525,7 +604,7 @@
      * Start capturing microphone audio on pointerdown.
      */
     async function startRecording(dir, btn) {
-      if (!asr || !enToEs || !esToEn) return;
+      if (!asr) return;
       if (mediaRecorder && mediaRecorder.state === 'recording') return;
       clearNotice();
       activeDir = dir;
@@ -550,12 +629,15 @@
           processAudio(blob, activeDir);
         };
         mediaRecorder.start();
+        logEvent(`Mic recording started (${dir}).`);
       } catch (err) {
+        const msg = err?.message || 'Permission denied';
         console.error('Mic error:', err);
+        logEvent(`Mic error: ${msg}`, 'error');
         btn.classList.remove('recording');
         hintEl.textContent = 'Microphone access blocked.';
         showNotice(
-          `Mic error: ${err?.message || 'Permission denied'}. Inside a sandboxed preview, microphone permissions may be restricted by the iframe policy.`
+          `Mic error: ${msg}. Inside a sandboxed preview, microphone permissions may be restricted by the iframe policy.`
         );
       }
     }
