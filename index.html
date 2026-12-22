@@ -5,7 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>Offline Field Translator (EN ↔ ES)</title>
+  <title>EN ↔ ES Field Translator</title>
+  <!-- Load Tailwind CSS for responsive layout utilities -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Tesseract.js v5 for offline browser OCR -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <style>
     :root {
       --bg: #0b0f17;
@@ -17,6 +21,7 @@
       --ok: #10b981;
       --err: #ef4444;
     }
+
     * {
       box-sizing: border-box;
       -webkit-tap-highlight-color: transparent;
@@ -24,182 +29,198 @@
       -webkit-touch-callout: none;
       user-select: none;
     }
+
     body {
       margin: 0;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       background: var(--bg);
       color: var(--text);
       height: 100dvh;
+      width: 100%;
       display: flex;
       flex-direction: column;
-      padding: env(safe-area-inset-top) 12px env(safe-area-inset-bottom) 12px;
+      padding: max(env(safe-area-inset-top), 10px) 12px max(env(safe-area-inset-bottom), 10px) 12px;
       gap: 10px;
       overflow: hidden;
       touch-action: manipulation;
     }
-    header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 8px 4px 2px 4px;
-      gap: 8px;
-    }
-    .app-title {
-      font-weight: 700;
-      font-size: 15px;
-      cursor: pointer;
-    }
-    .header-right {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
+
+    /* Status badge states */
     .badge {
       padding: 4px 10px;
       border-radius: 999px;
       background: var(--card);
       color: var(--muted);
-      font-size: 12px;
-      font-weight: 600;
+      font-size: 11px;
+      font-weight: 700;
       letter-spacing: 0.02em;
       white-space: nowrap;
+      border: 1px solid rgba(255, 255, 255, 0.08);
     }
-    .badge.ready { color: #34d399; border: 1px solid #065f46; }
-    .badge.loading { color: #fbbf24; border: 1px solid #78350f; }
-    .badge.error { color: #f87171; border: 1px solid #7f1d1d; }
+    .badge.ready {
+      color: #34d399;
+      border-color: #065f46;
+      background: rgba(16, 185, 129, 0.12);
+    }
+    .badge.loading {
+      color: #fbbf24;
+      border-color: #78350f;
+      background: rgba(245, 158, 11, 0.12);
+    }
+    .badge.error {
+      color: #f87171;
+      border-color: #7f1d1d;
+      background: rgba(239, 68, 68, 0.12);
+    }
 
+    /* Compact Update button */
     .update-btn {
       background: var(--card);
       color: var(--text);
-      border: 1px solid rgba(255,255,255,0.12);
+      border: 1px solid rgba(255, 255, 255, 0.12);
       border-radius: 999px;
       padding: 4px 10px;
-      font-size: 12px;
+      font-size: 11px;
       font-weight: 600;
       cursor: pointer;
       white-space: nowrap;
     }
-    .update-btn:disabled { opacity: 0.55; cursor: default; }
+    .update-btn:disabled {
+      opacity: 0.55;
+      cursor: default;
+    }
 
-    #setup-btn {
-      width: 100%;
-      padding: 14px;
+    /* Two-tab segmented control */
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      background: var(--card);
+      padding: 4px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .tab-btn {
       border: none;
-      border-radius: 14px;
-      background: var(--ok);
-      color: #052e16;
-      font-size: 16px;
+      background: transparent;
+      color: var(--muted);
+      padding: 8px 10px;
+      border-radius: 9px;
+      font-size: 14px;
       font-weight: 700;
       cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease;
     }
-    #setup-btn:disabled { opacity: 0.6; cursor: default; }
+    .tab-btn.active {
+      background: #243046;
+      color: #ffffff;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+    }
 
+    /* Progress bar */
     .progress-wrap {
       width: 100%;
       height: 6px;
-      background: rgba(255,255,255,0.08);
-      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 999px;
       overflow: hidden;
       display: none;
     }
     .progress-bar {
       height: 100%;
       width: 0%;
-      background: var(--ok);
+      background: linear-gradient(90deg, #10b981, #34d399);
       transition: width 0.2s ease;
     }
 
-    #display {
-      flex: 1;
-      background: var(--card);
-      border-radius: 20px;
-      padding: 18px;
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      gap: 14px;
-      overflow-y: auto;
-      border: 1px solid rgba(255,255,255,0.06);
-      transition: transform 0.2s ease;
-    }
-    .source-text {
-      font-size: 18px;
-      color: var(--muted);
-      line-height: 1.35;
-      min-height: 1.2em;
-    }
-    .target-text {
-      font-size: 30px;
-      font-weight: 700;
-      line-height: 1.2;
-      color: #fff;
-    }
-    .hint {
-      text-align: center;
-      color: var(--muted);
-      font-size: 14px;
-    }
-
-    /* Hidden by default — triple-tap header title to toggle */
+    /* Debug Log panel — hidden by default; triple-tap header title to toggle */
     #debug-panel {
       display: none;
-      background: #0a0d14;
-      border: 1px solid rgba(255,255,255,0.12);
+      background: #090d14;
+      border: 1px solid rgba(255, 255, 255, 0.12);
       border-radius: 12px;
       padding: 8px 10px;
-      max-height: 130px;
+      max-height: 128px;
       overflow-y: auto;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       font-size: 11px;
       line-height: 1.4;
       color: #cbd5e1;
+      -webkit-user-select: text;
+      user-select: text;
+      -webkit-touch-callout: default;
     }
     #debug-panel.visible {
       display: block;
     }
-    .debug-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 4px;
-      color: var(--muted);
-    }
-    .debug-clear {
-      background: transparent;
-      border: 1px solid rgba(255,255,255,0.15);
-      color: var(--muted);
-      border-radius: 6px;
-      padding: 2px 6px;
-      font-size: 10px;
-      cursor: pointer;
-    }
     .log-err { color: #f87171; }
     .log-ok { color: #34d399; }
+    .log-warn { color: #fbbf24; }
 
-    .sub-row {
+    /* Tab view panels */
+    .panel {
+      flex: 1;
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      min-height: 0;
+    }
+    .panel.active {
       display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
     }
-    .mini-btn {
-      background: var(--card);
-      color: var(--text);
-      border: 1px solid rgba(255,255,255,0.1);
-      border-radius: 10px;
-      padding: 9px 12px;
-      font-size: 13px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .mini-btn:disabled { opacity: 0.4; cursor: default; }
 
+    /* High-contrast cards */
+    #display, #ocr-result {
+      flex: 1;
+      background: var(--card);
+      border-radius: 18px;
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 10px;
+      overflow-y: auto;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      transition: transform 0.25s ease;
+      min-height: 100px;
+    }
+    #ocr-result {
+      justify-content: flex-start;
+    }
+    .source-text {
+      font-size: 15px;
+      color: var(--muted);
+      line-height: 1.35;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .target-text {
+      font-size: 26px;
+      font-weight: 700;
+      line-height: 1.25;
+      color: #ffffff;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    #ocr-tgt {
+      font-size: 19px;
+      font-weight: 600;
+    }
+    .hint {
+      text-align: center;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.35;
+    }
+
+    /* Giant 170px Push-to-Talk buttons with full iOS Safari long-press protection */
     .controls {
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 10px;
-      height: 180px;
-      padding-bottom: 6px;
+      height: 170px;
+      padding-bottom: 4px;
+      flex-shrink: 0;
     }
     .ptt {
       border: none;
@@ -213,33 +234,865 @@
       justify-content: center;
       gap: 6px;
       touch-action: none;
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
       cursor: pointer;
       transition: transform 0.08s ease, filter 0.1s ease, box-shadow 0.1s ease;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
     }
     .ptt * {
       pointer-events: none;
-      -webkit-user-select: none;
       -webkit-touch-callout: none;
+      -webkit-user-select: none;
       user-select: none;
     }
-    .ptt .mic-icon { font-size: 26px; line-height: 1; }
+    .ptt .mic-icon {
+      font-size: 28px;
+      line-height: 1;
+    }
     .ptt .sub-label {
-      font-size: 12px;
-      font-weight: 600;
-      opacity: 0.88;
+      font-size: 11px;
+      font-weight: 700;
+      opacity: 0.9;
       text-transform: uppercase;
       letter-spacing: 0.06em;
     }
-    #btn-en { background: var(--en); }
-    #btn-es { background: var(--es); }
+    #btn-en {
+      background: linear-gradient(180deg, #3b82f6 0%, var(--en) 100%);
+    }
+    #btn-es {
+      background: linear-gradient(180deg, #f59e0b 0%, var(--es) 100%);
+    }
     .ptt.recording {
       transform: scale(0.95);
       filter: brightness(1.18);
-      box-shadow: 0 0 0 4px rgba(255,255,255,0.4), 0 0 24px rgba(255,255,255,0.22);
+      box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.42), 0 0 26px rgba(255, 255, 255, 0.24);
     }
-    .ptt:disabled { opacity: 0.35; filter: grayscale(0.5); cursor: default; }
+    .ptt:disabled {
+      opacity: 0.35;
+      filter: grayscale(0.5);
+      cursor: not-allowed;
+    }
+
+    /* Camera preview container (210px height) */
+    .cam-wrap {
+      position: relative;
+      width: 100%;
+      height: 210px;
+      background: #05070c;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    #cam-video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .cam-placeholder {
+      position: absolute;
+      color: var(--muted);
+      font-size: 13px;
+      text-align: center;
+      padding: 0 18px;
+    }
+
+    /* Direction toggle pills */
+    .dir-pill {
+      background: var(--card);
+      color: var(--muted);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 10px;
+      padding: 9px 10px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .dir-pill.active {
+      color: #fff;
+      border-color: var(--ok);
+      background: rgba(16, 185, 129, 0.16);
+    }
   </style>
 </head>
 <body>
-  <header>
-    <div class="app-title" id="
+  <!-- Header -->
+  <header class="flex items-center justify-between px-1 pt-1 pb-0.5 w-full max-w-2xl mx-auto gap-2 shrink-0">
+    <div id="app-title" class="font-bold text-[15px] tracking-tight text-white cursor-pointer truncate">
+      EN ↔ ES Field Translator
+    </div>
+    <div class="flex items-center gap-1.5 shrink-0">
+      <button
+        id="update-btn"
+        type="button"
+        class="update-btn"
+        title="Pull latest UI version (preserves cached offline AI models)"
+      >
+        ↻ Update
+      </button>
+      <div id="status" class="badge">Not Loaded</div>
+    </div>
+  </header>
+
+  <!-- Two-Tab Segmented Navigation -->
+  <nav class="tabs w-full max-w-2xl mx-auto shrink-0" aria-label="Translator Modes">
+    <button id="tab-voice" type="button" class="tab-btn active">🎙️ Voice</button>
+    <button id="tab-scan" type="button" class="tab-btn">📷 Scan Menu</button>
+  </nav>
+
+  <!-- Model Setup Progress & Download Button -->
+  <div id="setup-wrap" class="w-full max-w-2xl mx-auto flex flex-col gap-2 shrink-0">
+    <div class="progress-wrap" id="pwrap">
+      <div class="progress-bar" id="pbar"></div>
+    </div>
+    <button
+      id="setup-btn"
+      type="button"
+      class="w-full py-3 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] text-emerald-950 font-bold text-[15px] shadow-md transition cursor-pointer disabled:opacity-60 disabled:cursor-default"
+    >
+      Download Offline Models (~265 MB)
+    </button>
+  </div>
+
+  <!-- Hidden Debug Log Panel (triple-tap header title to toggle) -->
+  <div id="debug-panel" class="w-full max-w-2xl mx-auto shrink-0">
+    <div class="flex items-center justify-between mb-1 text-slate-400">
+      <span id="log-count" class="font-semibold">Debug Log (0)</span>
+      <button
+        id="clear-log-btn"
+        type="button"
+        class="px-2 py-0.5 rounded border border-white/15 text-[10px] text-slate-300 hover:bg-white/10 cursor-pointer"
+      >
+        Clear
+      </button>
+    </div>
+    <div id="log-entries" class="space-y-0.5"></div>
+  </div>
+
+  <!-- Inline Notice Banner (never uses alert()) -->
+  <div
+    id="notice-box"
+    class="hidden w-full max-w-2xl mx-auto px-3 py-2 rounded-xl bg-amber-950/80 border border-amber-600/50 text-amber-200 text-xs leading-snug shrink-0"
+  ></div>
+
+  <!-- VOICE TAB PANEL -->
+  <section id="panel-voice" class="panel active w-full max-w-2xl mx-auto">
+    <main id="display">
+      <div class="source-text text-center" id="src-out"></div>
+      <div class="target-text text-center" id="tgt-out">Tap "Download Offline Models" while on Wi-Fi first.</div>
+      <div class="hint" id="hint">Once cached, works offline with zero cell signal.</div>
+    </main>
+
+    <div class="grid grid-cols-3 gap-2 shrink-0">
+      <button
+        id="replay-btn"
+        type="button"
+        disabled
+        class="py-2.5 px-2 rounded-xl bg-[#151c28] border border-white/10 text-xs sm:text-sm font-semibold text-slate-100 hover:bg-slate-800 active:scale-95 transition disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+      >
+        🔊 Replay
+      </button>
+      <button
+        id="test-voice-btn"
+        type="button"
+        class="py-2.5 px-2 rounded-xl bg-[#151c28] border border-white/10 text-xs sm:text-sm font-semibold text-emerald-300 hover:bg-slate-800 active:scale-95 transition cursor-pointer"
+      >
+        Test Voice
+      </button>
+      <button
+        id="flip-btn"
+        type="button"
+        class="py-2.5 px-2 rounded-xl bg-[#151c28] border border-white/10 text-xs sm:text-sm font-semibold text-slate-100 hover:bg-slate-800 active:scale-95 transition cursor-pointer"
+      >
+        ↕ Flip Text
+      </button>
+    </div>
+
+    <div class="controls">
+      <button id="btn-en" type="button" class="ptt" draggable="false" disabled>
+        <span class="mic-icon" aria-hidden="true">🎙️</span>
+        <span>ENGLISH</span>
+        <span class="sub-label">Hold to Speak → ES</span>
+      </button>
+      <button id="btn-es" type="button" class="ptt" draggable="false" disabled>
+        <span class="mic-icon" aria-hidden="true">🎙️</span>
+        <span>ESPAÑOL</span>
+        <span class="sub-label">Mantén → EN</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- SCAN MENU CAMERA OCR TAB PANEL -->
+  <section id="panel-scan" class="panel w-full max-w-2xl mx-auto">
+    <div class="cam-wrap">
+      <video id="cam-video" playsinline autoplay muted></video>
+      <div class="cam-placeholder" id="cam-placeholder">Camera starts when you open this tab</div>
+    </div>
+
+    <div class="grid grid-cols-2 gap-2 shrink-0">
+      <button id="ocr-dir-esen" type="button" class="dir-pill active">Spanish Menu → EN</button>
+      <button id="ocr-dir-enes" type="button" class="dir-pill">English Menu → ES</button>
+    </div>
+
+    <button
+      id="scan-btn"
+      type="button"
+      disabled
+      class="w-full py-3.5 rounded-2xl bg-blue-600 hover:bg-blue-500 active:scale-[0.99] text-white font-extrabold text-[16px] shadow-md transition disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shrink-0"
+    >
+      📷 Snap &amp; Translate
+    </button>
+
+    <div id="ocr-result">
+      <div class="source-text" id="ocr-src">Point at a menu or sign and tap Snap &amp; Translate.</div>
+      <div class="target-text" id="ocr-tgt"></div>
+      <div class="hint" id="ocr-hint"></div>
+    </div>
+
+    <div class="grid grid-cols-2 gap-2 shrink-0 pb-1">
+      <button
+        id="ocr-speak-btn"
+        type="button"
+        disabled
+        class="py-2.5 px-3 rounded-xl bg-[#151c28] border border-white/10 text-xs sm:text-sm font-semibold text-slate-100 hover:bg-slate-800 active:scale-95 transition disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+      >
+        🔊 Speak Result
+      </button>
+      <button
+        id="cam-toggle-btn"
+        type="button"
+        class="py-2.5 px-3 rounded-xl bg-[#151c28] border border-white/10 text-xs sm:text-sm font-semibold text-slate-100 hover:bg-slate-800 active:scale-95 transition cursor-pointer"
+      >
+        Restart Camera
+      </button>
+    </div>
+  </section>
+
+  <!-- Hidden canvas for frame capture & high-contrast grayscale preprocessing -->
+  <canvas id="ocr-canvas" style="display: none;"></canvas>
+
+  <script type="module">
+    import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.0';
+
+    // Always use remote CDN fetch on first download and persist in browser cache
+    env.allowLocalModels = false;
+    env.useBrowserCache = true;
+
+    // Header & shared DOM
+    const appTitle = document.getElementById('app-title');
+    const updateBtn = document.getElementById('update-btn');
+    const statusEl = document.getElementById('status');
+    const setupWrap = document.getElementById('setup-wrap');
+    const setupBtn = document.getElementById('setup-btn');
+    const pwrap = document.getElementById('pwrap');
+    const pbar = document.getElementById('pbar');
+    const debugPanel = document.getElementById('debug-panel');
+    const logEntries = document.getElementById('log-entries');
+    const logCountEl = document.getElementById('log-count');
+    const clearLogBtn = document.getElementById('clear-log-btn');
+    const noticeBox = document.getElementById('notice-box');
+
+    // Tabs DOM
+    const tabVoice = document.getElementById('tab-voice');
+    const tabScan = document.getElementById('tab-scan');
+    const panelVoice = document.getElementById('panel-voice');
+    const panelScan = document.getElementById('panel-scan');
+
+    // Voice DOM
+    const displayEl = document.getElementById('display');
+    const srcOut = document.getElementById('src-out');
+    const tgtOut = document.getElementById('tgt-out');
+    const hintEl = document.getElementById('hint');
+    const replayBtn = document.getElementById('replay-btn');
+    const testVoiceBtn = document.getElementById('test-voice-btn');
+    const flipBtn = document.getElementById('flip-btn');
+    const btnEn = document.getElementById('btn-en');
+    const btnEs = document.getElementById('btn-es');
+
+    // Scan Menu OCR DOM
+    const camVideo = document.getElementById('cam-video');
+    const camPlaceholder = document.getElementById('cam-placeholder');
+    const ocrCanvas = document.getElementById('ocr-canvas');
+    const ocrDirEsEn = document.getElementById('ocr-dir-esen');
+    const ocrDirEnEs = document.getElementById('ocr-dir-enes');
+    const scanBtn = document.getElementById('scan-btn');
+    const ocrSrc = document.getElementById('ocr-src');
+    const ocrTgt = document.getElementById('ocr-tgt');
+    const ocrHint = document.getElementById('ocr-hint');
+    const ocrSpeakBtn = document.getElementById('ocr-speak-btn');
+    const camToggleBtn = document.getElementById('cam-toggle-btn');
+
+    // Runtime state
+    let asr = null;
+    let enToEs = null;
+    let esToEn = null;
+    let ocrWorker = null;
+    let camStream = null;
+    let ocrDirection = 'es-en';
+    let lastSpoken = { text: '', lang: 'es-MX' };
+    let lastOcrSpoken = { text: '', lang: 'en-US' };
+    let flipped = false;
+    let logCount = 0;
+
+    let mediaRecorder = null;
+    let audioChunks = [];
+    let activeDir = null;
+
+    /**
+     * Triple-tap the header title to toggle the hidden Debug Log panel.
+     */
+    let titleTaps = 0;
+    let tapTimer = null;
+    appTitle.addEventListener('click', () => {
+      titleTaps += 1;
+      clearTimeout(tapTimer);
+      tapTimer = setTimeout(() => { titleTaps = 0; }, 600);
+      if (titleTaps >= 3) {
+        debugPanel.classList.toggle('visible');
+        titleTaps = 0;
+      }
+    });
+
+    /**
+     * Append a timestamped entry to the hidden Debug Log panel.
+     */
+    function addLog(msg, level = 'info') {
+      logCount += 1;
+      logCountEl.textContent = `Debug Log (${logCount})`;
+      const row = document.createElement('div');
+      const time = new Date().toLocaleTimeString([], { hour12: false });
+      row.textContent = `[${time}] ${msg}`;
+      if (level === 'error') row.className = 'log-err';
+      else if (level === 'ok') row.className = 'log-ok';
+      else if (level === 'warn') row.className = 'log-warn';
+      logEntries.appendChild(row);
+      debugPanel.scrollTop = debugPanel.scrollHeight;
+    }
+
+    clearLogBtn.addEventListener('click', () => {
+      logEntries.innerHTML = '';
+      logCount = 0;
+      logCountEl.textContent = 'Debug Log (0)';
+    });
+
+    function showNotice(msg) {
+      noticeBox.textContent = msg;
+      noticeBox.classList.remove('hidden');
+    }
+
+    function clearNotice() {
+      noticeBox.textContent = '';
+      noticeBox.classList.add('hidden');
+    }
+
+    function setStatus(label, stateClass = '') {
+      statusEl.className = stateClass ? `badge ${stateClass}` : 'badge';
+      statusEl.textContent = label;
+    }
+
+    function setProgress(pct, label) {
+      pwrap.style.display = 'block';
+      pbar.style.width = `${Math.min(100, Math.round(pct))}%`;
+      if (label) hintEl.textContent = label;
+    }
+
+    /**
+     * Cache-busting reload button that clears non-model shell caches
+     * while preserving Hugging Face / Transformers.js offline AI models.
+     */
+    updateBtn.addEventListener('click', async () => {
+      updateBtn.disabled = true;
+      updateBtn.textContent = 'Refreshing…';
+      showNotice('Refreshing UI shell… Cached offline AI models are preserved.');
+      addLog('Pulling latest version (cache-busting reload)…');
+      try {
+        if ('serviceWorker' in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map((r) => r.update().catch(() => {})));
+        }
+        if ('caches' in window) {
+          const keys = await caches.keys();
+          for (const key of keys) {
+            const lower = key.toLowerCase();
+            if (!lower.includes('transformers') && !lower.includes('huggingface') && !lower.includes('onnx')) {
+              await caches.delete(key).catch(() => {});
+            }
+          }
+        }
+      } catch (err) {
+        addLog(`Shell cache clear skipped: ${err?.message || err}`, 'warn');
+      }
+      const url = new URL(window.location.href);
+      url.searchParams.set('v', Date.now().toString());
+      window.location.replace(url.toString());
+    });
+
+    /**
+     * Start rear camera for Scan Menu tab and stop when switching back to Voice.
+     */
+    async function startCamera() {
+      stopCamera();
+      camPlaceholder.style.display = 'block';
+      camPlaceholder.textContent = 'Starting rear camera…';
+      try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          throw new Error('Camera API unavailable in this browser/iframe context.');
+        }
+        camStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } },
+          audio: false,
+        });
+        camVideo.srcObject = camStream;
+        camPlaceholder.style.display = 'none';
+        addLog('Rear camera started.', 'ok');
+      } catch (err) {
+        const msg = err?.message || 'Permission denied';
+        camPlaceholder.textContent = `Camera unavailable: ${msg}`;
+        addLog(`Camera error: ${msg}`, 'error');
+      }
+    }
+
+    function stopCamera() {
+      if (camStream) {
+        camStream.getTracks().forEach((t) => t.stop());
+        camStream = null;
+      }
+      camVideo.srcObject = null;
+    }
+
+    tabVoice.addEventListener('click', () => {
+      tabVoice.classList.add('active');
+      tabScan.classList.remove('active');
+      panelVoice.classList.add('active');
+      panelScan.classList.remove('active');
+      stopCamera();
+    });
+
+    tabScan.addEventListener('click', () => {
+      tabScan.classList.add('active');
+      tabVoice.classList.remove('active');
+      panelScan.classList.add('active');
+      panelVoice.classList.remove('active');
+      startCamera();
+    });
+
+    camToggleBtn.addEventListener('click', startCamera);
+
+    ocrDirEsEn.addEventListener('click', () => {
+      ocrDirection = 'es-en';
+      ocrDirEsEn.classList.add('active');
+      ocrDirEnEs.classList.remove('active');
+    });
+
+    ocrDirEnEs.addEventListener('click', () => {
+      ocrDirection = 'en-es';
+      ocrDirEnEs.classList.add('active');
+      ocrDirEsEn.classList.remove('active');
+    });
+
+    /**
+     * Request persistent browser storage so iOS Safari keeps cached models safe.
+     */
+    async function requestPersistentStorage() {
+      try {
+        if (navigator.storage && navigator.storage.persist) {
+          const granted = await navigator.storage.persist();
+          addLog(`Persistent storage: ${granted ? 'granted' : 'not granted'}`);
+        }
+      } catch {}
+    }
+
+    /**
+     * Sequentially load all 4 offline modules:
+     * 1. Whisper Tiny STT (wasm, q8)
+     * 2. opus-mt-en-es (wasm)
+     * 3. opus-mt-es-en (wasm)
+     * 4. Tesseract.js v5 worker ('eng+spa')
+     */
+    async function loadModels() {
+      clearNotice();
+      setupBtn.disabled = true;
+      setStatus('Loading…', 'loading');
+      tgtOut.textContent = 'Loading offline models…';
+      await requestPersistentStorage();
+
+      const progressCb = (p) => {
+        if (p.status === 'progress' && p.total) {
+          const pct = (p.loaded / p.total) * 100;
+          setProgress(pct, `Caching ${p.file} (${Math.round(pct)}%)`);
+        }
+      };
+
+      // 1/4 Whisper Tiny (forced WASM + q8)
+      try {
+        hintEl.textContent = '1/4 Loading Speech Recognition (Whisper Tiny)…';
+        addLog('1/4 Loading onnx-community/whisper-tiny (wasm/q8)...');
+        asr = await pipeline('automatic-speech-recognition', 'onnx-community/whisper-tiny', {
+          device: 'wasm',
+          dtype: 'q8',
+          progress_callback: progressCb,
+        });
+        addLog('1/4 Whisper Tiny ready.', 'ok');
+        btnEn.disabled = false;
+        btnEs.disabled = false;
+      } catch (err) {
+        const msg = err?.message || String(err);
+        addLog(`1/4 Whisper failed: ${msg}`, 'error');
+        setStatus('Load Failed', 'error');
+        tgtOut.textContent = 'Could not load speech model.';
+        hintEl.textContent = msg;
+        showNotice('Model loading failed. Triple-tap the title to open the Debug Log.');
+        setupBtn.disabled = false;
+        return;
+      }
+
+      // 2/4 English -> Spanish
+      try {
+        hintEl.textContent = '2/4 Loading English → Spanish model…';
+        addLog('2/4 Loading Xenova/opus-mt-en-es (wasm)...');
+        enToEs = await pipeline('translation', 'Xenova/opus-mt-en-es', {
+          device: 'wasm',
+          progress_callback: progressCb,
+        });
+        addLog('2/4 EN → ES ready.', 'ok');
+      } catch (err) {
+        addLog(`2/4 EN → ES failed: ${err?.message || err}`, 'error');
+      }
+
+      // 3/4 Spanish -> English
+      try {
+        hintEl.textContent = '3/4 Loading Spanish → English model…';
+        addLog('3/4 Loading Xenova/opus-mt-es-en (wasm)...');
+        esToEn = await pipeline('translation', 'Xenova/opus-mt-es-en', {
+          device: 'wasm',
+          progress_callback: progressCb,
+        });
+        addLog('3/4 ES → EN ready.', 'ok');
+      } catch (err) {
+        addLog(`3/4 ES → EN failed: ${err?.message || err}`, 'error');
+      }
+
+      // 4/4 Tesseract.js v5 OCR worker ('eng+spa')
+      try {
+        hintEl.textContent = '4/4 Loading Menu OCR (eng+spa)…';
+        addLog('4/4 Initializing Tesseract.js v5 worker (eng+spa)...');
+        if (window.Tesseract && window.Tesseract.createWorker) {
+          ocrWorker = await window.Tesseract.createWorker('eng+spa', 1, {
+            logger: (m) => {
+              if (m.status === 'recognizing text') {
+                ocrHint.textContent = `Reading text… ${Math.round((m.progress || 0) * 100)}%`;
+              }
+            },
+          });
+          scanBtn.disabled = false;
+          addLog('4/4 Tesseract.js OCR ready.', 'ok');
+        } else {
+          addLog('4/4 Tesseract.js library not loaded.', 'error');
+        }
+      } catch (err) {
+        addLog(`4/4 OCR failed: ${err?.message || err}`, 'error');
+      }
+
+      pwrap.style.display = 'none';
+      setupWrap.style.display = 'none';
+
+      if (asr && enToEs && esToEn && ocrWorker) {
+        setStatus('Offline Ready', 'ready');
+        srcOut.textContent = '';
+        tgtOut.textContent = 'Ready.';
+        hintEl.textContent = 'Hold ENGLISH or ESPAÑOL, or switch to Scan Menu.';
+        addLog('All 4 offline modules ready.', 'ok');
+      } else {
+        setStatus('Partial Ready', 'loading');
+        tgtOut.textContent = 'Loaded (some modules unavailable).';
+        hintEl.textContent = 'Triple-tap the title to view Debug Log details.';
+      }
+    }
+
+    setupBtn.addEventListener('click', loadModels);
+
+    /**
+     * Flip the Voice translation card 180 degrees to show the person across from you.
+     */
+    flipBtn.addEventListener('click', () => {
+      flipped = !flipped;
+      displayEl.style.transform = flipped ? 'rotate(180deg)' : 'none';
+    });
+
+    /**
+     * Device SpeechSynthesis helper preferring local EN/ES voices.
+     */
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.onvoiceschanged = () => {
+        window.speechSynthesis.getVoices();
+      };
+    }
+
+    function speakText(text, langCode) {
+      if (!('speechSynthesis' in window) || !text) return;
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = langCode;
+        utter.rate = 0.98;
+        const voices = window.speechSynthesis.getVoices() || [];
+        const prefix = langCode.slice(0, 2).toLowerCase();
+        const preferred =
+          voices.find((v) => v.lang.toLowerCase() === langCode.toLowerCase()) ||
+          voices.find((v) => v.lang.toLowerCase().startsWith(prefix) && v.localService) ||
+          voices.find((v) => v.lang.toLowerCase().startsWith(prefix));
+        if (preferred) utter.voice = preferred;
+        window.speechSynthesis.speak(utter);
+      } catch (err) {
+        addLog(`Speech error: ${err?.message || err}`, 'error');
+      }
+    }
+
+    replayBtn.addEventListener('click', () => speakText(lastSpoken.text, lastSpoken.lang));
+    ocrSpeakBtn.addEventListener('click', () => speakText(lastOcrSpoken.text, lastOcrSpoken.lang));
+
+    testVoiceBtn.addEventListener('click', () => {
+      const voices = 'speechSynthesis' in window ? window.speechSynthesis.getVoices() : [];
+      const enCount = voices.filter((v) => v.lang.toLowerCase().startsWith('en')).length;
+      const esCount = voices.filter((v) => v.lang.toLowerCase().startsWith('es')).length;
+      addLog(`Voices detected — EN: ${enCount}, ES: ${esCount}`, 'ok');
+      speakText('Audio ready. Audio listo.', 'es-MX');
+      hintEl.textContent = `Voices: ${enCount} EN / ${esCount} ES detected.`;
+    });
+
+    /**
+     * Snap camera frame, cap width to 1200px, apply high-contrast grayscale boost,
+     * run Tesseract.js OCR, and translate line-by-line (up to 20 lines).
+     */
+    scanBtn.addEventListener('click', async () => {
+      if (!ocrWorker || !camVideo.videoWidth) {
+        ocrHint.textContent = 'Camera frame not ready yet.';
+        return;
+      }
+      scanBtn.disabled = true;
+      ocrSpeakBtn.disabled = true;
+      ocrSrc.textContent = 'Capturing frame…';
+      ocrTgt.textContent = '';
+      ocrHint.textContent = 'Enhancing contrast for dim menu text…';
+
+      try {
+        const scale = Math.min(1, 1200 / camVideo.videoWidth);
+        const w = Math.round(camVideo.videoWidth * scale);
+        const h = Math.round(camVideo.videoHeight * scale);
+        ocrCanvas.width = w;
+        ocrCanvas.height = h;
+        const ctx = ocrCanvas.getContext('2d');
+        ctx.drawImage(camVideo, 0, 0, w, h);
+
+        // High-contrast grayscale preprocessing for dim restaurant lighting
+        const imgData = ctx.getImageData(0, 0, w, h);
+        const d = imgData.data;
+        for (let i = 0; i < d.length; i += 4) {
+          const gray = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+          const boosted = Math.max(0, Math.min(255, (gray - 128) * 1.45 + 128));
+          d[i] = d[i + 1] = d[i + 2] = boosted;
+        }
+        ctx.putImageData(imgData, 0, 0);
+
+        const { data: { text } } = await ocrWorker.recognize(ocrCanvas);
+        const cleaned = (text || '').replace(/\n{3,}/g, '\n\n').trim();
+        if (!cleaned) {
+          ocrSrc.textContent = 'No text detected.';
+          ocrHint.textContent = 'Move closer, hold steady, or add more light.';
+          return;
+        }
+        ocrSrc.textContent = cleaned;
+
+        const translator = ocrDirection === 'en-es' ? enToEs : esToEn;
+        if (!translator) {
+          ocrTgt.textContent = cleaned;
+          ocrHint.textContent = 'OCR only (translation model unavailable).';
+          return;
+        }
+
+        ocrHint.textContent = 'Translating locally…';
+        const lines = cleaned.split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 20);
+        const outLines = [];
+        for (const line of lines) {
+          const tr = await translator(line);
+          outLines.push((tr?.[0]?.translation_text || line).trim());
+        }
+        const finalText = outLines.join('\n');
+        ocrTgt.textContent = finalText;
+        lastOcrSpoken = {
+          text: finalText,
+          lang: ocrDirection === 'en-es' ? 'es-MX' : 'en-US',
+        };
+        ocrSpeakBtn.disabled = false;
+        ocrHint.textContent = `Translated ${outLines.length} line${outLines.length === 1 ? '' : 's'} offline.`;
+        addLog(`OCR translated ${outLines.length} lines (${ocrDirection}).`, 'ok');
+      } catch (err) {
+        const msg = err?.message || String(err);
+        addLog(`Scan error: ${msg}`, 'error');
+        ocrHint.textContent = `Scan error: ${msg}`;
+      } finally {
+        scanBtn.disabled = false;
+      }
+    });
+
+    /**
+     * Convert recorded audio Blob into 16kHz mono Float32Array for Whisper.
+     * Always closes AudioContext in finally to prevent memory leaks on iOS.
+     */
+    async function blobToFloat32(blob) {
+      const arrayBuf = await blob.arrayBuffer();
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) throw new Error('AudioContext not supported.');
+      const audioCtx = new AudioCtx({ sampleRate: 16000 });
+      try {
+        const decoded = await audioCtx.decodeAudioData(arrayBuf.slice(0));
+        const raw = decoded.getChannelData(0);
+        if (decoded.sampleRate === 16000) return new Float32Array(raw);
+        const ratio = decoded.sampleRate / 16000;
+        const newLength = Math.floor(raw.length / ratio);
+        const out = new Float32Array(newLength);
+        for (let i = 0; i < newLength; i++) {
+          const idx = i * ratio;
+          const lo = Math.floor(idx);
+          const hi = Math.min(lo + 1, raw.length - 1);
+          const frac = idx - lo;
+          out[i] = raw[lo] * (1 - frac) + raw[hi] * frac;
+        }
+        return out;
+      } finally {
+        await audioCtx.close().catch(() => {});
+      }
+    }
+
+    /**
+     * Select the safest supported MediaRecorder MIME type for iOS Safari / Chrome.
+     */
+    function pickMimeType() {
+      const candidates = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'];
+      if (typeof MediaRecorder === 'undefined' || !MediaRecorder.isTypeSupported) return '';
+      return candidates.find((t) => MediaRecorder.isTypeSupported(t)) || '';
+    }
+
+    /**
+     * Offline STT -> Translation -> TTS voice pipeline.
+     */
+    async function processAudio(blob, direction) {
+      if (!blob || blob.size < 400) {
+        hintEl.textContent = 'Recording too short. Hold while speaking.';
+        return;
+      }
+      setStatus('Translating…', 'loading');
+      hintEl.textContent = 'Running locally on device…';
+
+      try {
+        const audio = await blobToFloat32(blob);
+        const srcLang = direction === 'en-es' ? 'english' : 'spanish';
+
+        const sttRes = await asr(audio, { language: srcLang, task: 'transcribe' });
+        const spoken = (sttRes?.text || '').trim();
+        if (!spoken) {
+          hintEl.textContent = 'No speech detected. Speak closer to mic.';
+          setStatus(enToEs && esToEn && ocrWorker ? 'Offline Ready' : 'Partial Ready', enToEs && esToEn && ocrWorker ? 'ready' : 'loading');
+          return;
+        }
+        srcOut.textContent = spoken;
+        addLog(`STT (${srcLang}): "${spoken}"`, 'ok');
+
+        const translator = direction === 'en-es' ? enToEs : esToEn;
+        if (!translator) {
+          tgtOut.textContent = spoken;
+          hintEl.textContent = 'Transcript only (translation model unavailable).';
+          setStatus('Partial Ready', 'loading');
+          return;
+        }
+
+        const trRes = await translator(spoken);
+        const translated = (trRes?.[0]?.translation_text || '').trim();
+        tgtOut.textContent = translated;
+
+        const targetLang = direction === 'en-es' ? 'es-MX' : 'en-US';
+        lastSpoken = { text: translated, lang: targetLang };
+        replayBtn.disabled = !translated;
+        if (translated) speakText(translated, targetLang);
+
+        hintEl.textContent = direction === 'en-es' ? 'Translated to Spanish' : 'Translated to English';
+        setStatus(enToEs && esToEn && ocrWorker ? 'Offline Ready' : 'Partial Ready', enToEs && esToEn && ocrWorker ? 'ready' : 'loading');
+      } catch (err) {
+        const msg = err?.message || String(err);
+        addLog(`Pipeline error: ${msg}`, 'error');
+        hintEl.textContent = `Error: ${msg}`;
+        setStatus('Partial Ready', 'loading');
+      }
+    }
+
+    async function startRecording(dir, btn) {
+      if (!asr) return;
+      if (mediaRecorder && mediaRecorder.state === 'recording') return;
+      clearNotice();
+      activeDir = dir;
+      audioChunks = [];
+      btn.classList.add('recording');
+      hintEl.textContent = 'Listening… Release to translate';
+
+      try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          throw new Error('Microphone API unavailable in this context.');
+        }
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const mimeType = pickMimeType();
+        mediaRecorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+        mediaRecorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) audioChunks.push(e.data);
+        };
+        mediaRecorder.onstop = () => {
+          stream.getTracks().forEach((t) => t.stop());
+          const blob = new Blob(audioChunks, { type: mediaRecorder.mimeType || 'audio/mp4' });
+          processAudio(blob, activeDir);
+        };
+        mediaRecorder.start();
+      } catch (err) {
+        btn.classList.remove('recording');
+        const msg = err?.message || 'Permission denied';
+        addLog(`Mic error: ${msg}`, 'error');
+        hintEl.textContent = `Mic error: ${msg}`;
+      }
+    }
+
+    function stopRecording(btn) {
+      btn.classList.remove('recording');
+      if (mediaRecorder && mediaRecorder.state === 'recording') {
+        mediaRecorder.stop();
+      }
+    }
+
+    // Bind pointer capture + iOS Safari long-press prevention on both PTT buttons
+    for (const [btn, dir] of [
+      [btnEn, 'en-es'],
+      [btnEs, 'es-en'],
+    ]) {
+      btn.addEventListener('contextmenu', (e) => e.preventDefault());
+      btn.addEventListener('selectstart', (e) => e.preventDefault());
+      btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        if (btn.disabled) return;
+        try {
+          btn.setPointerCapture(e.pointerId);
+        } catch {}
+        startRecording(dir, btn);
+      });
+      btn.addEventListener('pointerup', (e) => {
+        e.preventDefault();
+        stopRecording(btn);
+      });
+      btn.addEventListener('pointercancel', () => stopRecording(btn));
+      btn.addEventListener('lostpointercapture', () => stopRecording(btn));
+    }
+  </script>
+</body>
+</html>
