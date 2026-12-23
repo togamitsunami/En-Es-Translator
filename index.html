@@ -30,6 +30,12 @@
       user-select: none;
     }
 
+    input, textarea {
+      -webkit-user-select: text;
+      -webkit-touch-callout: default;
+      user-select: text;
+    }
+
     body {
       margin: 0;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -89,11 +95,10 @@
       opacity: 0.55;
       cursor: default;
     }
-
-    /* Two-tab segmented control */
+    /* Three-tab segmented control */
     .tabs {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: 1fr 1fr 1fr;
       gap: 6px;
       background: var(--card);
       padding: 4px;
@@ -104,12 +109,13 @@
       border: none;
       background: transparent;
       color: var(--muted);
-      padding: 8px 10px;
+      padding: 8px 6px;
       border-radius: 9px;
-      font-size: 14px;
+      font-size: 13px;
       font-weight: 700;
       cursor: pointer;
       transition: background 0.15s ease, color 0.15s ease;
+      white-space: nowrap;
     }
     .tab-btn.active {
       background: #243046;
@@ -339,11 +345,11 @@
       <div id="status" class="badge">Not Loaded</div>
     </div>
   </header>
-
-  <!-- Two-Tab Segmented Navigation -->
+  <!-- Three-Tab Segmented Navigation -->
   <nav class="tabs w-full max-w-2xl mx-auto shrink-0" aria-label="Translator Modes">
     <button id="tab-voice" type="button" class="tab-btn active">🎙️ Voice</button>
     <button id="tab-scan" type="button" class="tab-btn">📷 Scan Menu</button>
+    <button id="tab-names" type="button" class="tab-btn">📖 Names (<span id="names-count-badge">0</span>)</button>
   </nav>
 
   <!-- Model Setup Progress & Download Button -->
@@ -356,7 +362,7 @@
       type="button"
       class="w-full py-3 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] text-emerald-950 font-bold text-[15px] shadow-md transition cursor-pointer disabled:opacity-60 disabled:cursor-default"
     >
-      Download Offline Models (~265 MB)
+      Download Offline Models (~295 MB)
     </button>
   </div>
 
@@ -383,7 +389,15 @@
 
   <!-- VOICE TAB PANEL -->
   <section id="panel-voice" class="panel active w-full max-w-2xl mx-auto">
-    <main id="display">
+    <main id="display" class="relative">
+      <button
+        id="voice-quick-save"
+        type="button"
+        title="Save a name from this transcript to your glossary"
+        class="hidden self-end px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold hover:bg-emerald-500/25 active:scale-95 transition cursor-pointer"
+      >
+        + Save Name
+      </button>
       <div class="source-text text-center" id="src-out"></div>
       <div class="target-text text-center" id="tgt-out">Tap "Download Offline Models" while on Wi-Fi first.</div>
       <div class="hint" id="hint">Once cached, works offline with zero cell signal.</div>
@@ -450,6 +464,16 @@
     </button>
 
     <div id="ocr-result">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Detected &amp; Translated</span>
+        <button
+          id="ocr-quick-save"
+          type="button"
+          class="hidden px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold hover:bg-emerald-500/25 active:scale-95 transition cursor-pointer"
+        >
+          + Save Name
+        </button>
+      </div>
       <div class="source-text" id="ocr-src">Point at a menu or sign and tap Snap &amp; Translate.</div>
       <div class="target-text" id="ocr-tgt"></div>
       <div class="hint" id="ocr-hint"></div>
@@ -460,18 +484,92 @@
         id="ocr-speak-btn"
         type="button"
         disabled
-        class="py-2.5 px-3 rounded-xl bg-[#151c28] border border-white/10 text-xs sm:text-sm font-semibold text-slate-100 hover:bg-slate-800 active:scale-95 transition disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+        class="py-2.5 px-2 rounded-xl bg-[#151c28] border border-white/10 text-xs sm:text-sm font-semibold text-slate-100 hover:bg-slate-800 active:scale-95 transition disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
       >
         🔊 Speak Result
       </button>
       <button
         id="cam-toggle-btn"
         type="button"
-        class="py-2.5 px-3 rounded-xl bg-[#151c28] border border-white/10 text-xs sm:text-sm font-semibold text-slate-100 hover:bg-slate-800 active:scale-95 transition cursor-pointer"
+        class="py-2.5 px-2 rounded-xl bg-[#151c28] border border-white/10 text-xs sm:text-sm font-semibold text-slate-100 hover:bg-slate-800 active:scale-95 transition cursor-pointer"
       >
         Restart Camera
       </button>
     </div>
+  </section>
+
+  <!-- NAMES & GLOSSARY TAB PANEL -->
+  <section id="panel-names" class="panel w-full max-w-2xl mx-auto">
+    <form id="glossary-form" class="bg-[#151c28] rounded-2xl p-3.5 border border-white/10 flex flex-col gap-2.5 shrink-0">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-bold uppercase tracking-wider text-emerald-400">Add Proper Noun / Name</span>
+        <span class="text-[11px] text-slate-400">Stored offline on device</span>
+      </div>
+      <input
+        id="glossary-name-input"
+        type="text"
+        required
+        placeholder="Canonical Name (e.g., Huamanga, Mateo, Ceviche)"
+        class="w-full px-3 py-2.5 rounded-xl bg-[#0b0f17] border border-white/15 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400"
+      />
+      <input
+        id="glossary-alias-input"
+        type="text"
+        placeholder="Misheard / Misread Aliases (optional, comma-separated)"
+        class="w-full px-3 py-2.5 rounded-xl bg-[#0b0f17] border border-white/15 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400"
+      />
+      <div class="flex items-center gap-2">
+        <input
+          id="glossary-sayas-input"
+          type="text"
+          placeholder="Say as (phonetic, optional — e.g., Wah-MAHN-gah)"
+          class="flex-1 px-3 py-2.5 rounded-xl bg-[#0b0f17] border border-white/15 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400"
+        />
+        <button
+          id="glossary-test-form-btn"
+          type="button"
+          title="Test pronunciation"
+          class="px-3 py-2.5 rounded-xl bg-blue-600/25 border border-blue-500/40 text-blue-200 text-xs font-bold hover:bg-blue-600/40 active:scale-95 transition cursor-pointer shrink-0"
+        >
+          ▶ Test
+        </button>
+      </div>
+      <button
+        type="submit"
+        class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] text-emerald-950 font-bold text-sm transition cursor-pointer"
+      >
+        + Save to Glossary
+      </button>
+    </form>
+
+    <div class="flex items-center gap-2 shrink-0">
+      <input
+        id="glossary-search"
+        type="search"
+        placeholder="Search saved names or aliases…"
+        class="flex-1 px-3 py-2 rounded-xl bg-[#151c28] border border-white/10 text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:border-slate-400"
+      />
+      <button
+        id="glossary-export-btn"
+        type="button"
+        class="px-3 py-2 rounded-xl bg-[#151c28] border border-white/10 text-xs font-semibold text-slate-200 hover:bg-slate-800 active:scale-95 transition cursor-pointer"
+      >
+        Export
+      </button>
+      <button
+        id="glossary-import-btn"
+        type="button"
+        class="px-3 py-2 rounded-xl bg-[#151c28] border border-white/10 text-xs font-semibold text-slate-200 hover:bg-slate-800 active:scale-95 transition cursor-pointer"
+      >
+        Import
+      </button>
+      <input id="glossary-import-file" type="file" accept=".json,application/json" class="hidden" />
+    </div>
+
+    <div
+      id="glossary-list"
+      class="flex-1 bg-[#151c28] rounded-2xl p-3 border border-white/10 overflow-y-auto flex flex-col gap-2 min-h-[120px]"
+    ></div>
   </section>
 
   <!-- Hidden canvas for frame capture & high-contrast grayscale preprocessing -->
@@ -501,11 +599,15 @@
     // Tabs DOM
     const tabVoice = document.getElementById('tab-voice');
     const tabScan = document.getElementById('tab-scan');
+    const tabNames = document.getElementById('tab-names');
+    const namesCountBadge = document.getElementById('names-count-badge');
     const panelVoice = document.getElementById('panel-voice');
     const panelScan = document.getElementById('panel-scan');
+    const panelNames = document.getElementById('panel-names');
 
     // Voice DOM
     const displayEl = document.getElementById('display');
+    const voiceQuickSave = document.getElementById('voice-quick-save');
     const srcOut = document.getElementById('src-out');
     const tgtOut = document.getElementById('tgt-out');
     const hintEl = document.getElementById('hint');
@@ -522,13 +624,28 @@
     const ocrDirEsEn = document.getElementById('ocr-dir-esen');
     const ocrDirEnEs = document.getElementById('ocr-dir-enes');
     const scanBtn = document.getElementById('scan-btn');
+    const ocrQuickSave = document.getElementById('ocr-quick-save');
     const ocrSrc = document.getElementById('ocr-src');
     const ocrTgt = document.getElementById('ocr-tgt');
     const ocrHint = document.getElementById('ocr-hint');
     const ocrSpeakBtn = document.getElementById('ocr-speak-btn');
     const camToggleBtn = document.getElementById('cam-toggle-btn');
 
+    // Names Glossary DOM
+    const glossaryForm = document.getElementById('glossary-form');
+    const glossaryNameInput = document.getElementById('glossary-name-input');
+    const glossaryAliasInput = document.getElementById('glossary-alias-input');
+    const glossarySayAsInput = document.getElementById('glossary-sayas-input');
+    const glossaryTestFormBtn = document.getElementById('glossary-test-form-btn');
+    const glossarySearch = document.getElementById('glossary-search');
+    const glossaryExportBtn = document.getElementById('glossary-export-btn');
+    const glossaryImportBtn = document.getElementById('glossary-import-btn');
+    const glossaryImportFile = document.getElementById('glossary-import-file');
+    const glossaryList = document.getElementById('glossary-list');
+
     // Runtime state
+    const GLOSSARY_STORAGE_KEY = 'field_translator_glossary_v1';
+    let glossary = [];
     let asr = null;
     let enToEs = null;
     let esToEn = null;
@@ -539,10 +656,304 @@
     let lastOcrSpoken = { text: '', lang: 'en-US' };
     let flipped = false;
     let logCount = 0;
-
     let mediaRecorder = null;
     let audioChunks = [];
     let activeDir = null;
+
+    function loadGlossary() {
+      try {
+        const raw = localStorage.getItem(GLOSSARY_STORAGE_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        glossary = Array.isArray(parsed) ? parsed : [];
+      } catch {
+        glossary = [];
+      }
+      renderGlossary();
+    }
+
+    function saveGlossary() {
+      try {
+        localStorage.setItem(GLOSSARY_STORAGE_KEY, JSON.stringify(glossary));
+      } catch (err) {
+        showNotice('Could not save glossary to localStorage (storage full or restricted).');
+        addLog(`Glossary save error: ${err?.message || err}`, 'error');
+      }
+      renderGlossary();
+    }
+
+    function upsertGlossaryEntry(nameRaw, aliasesRaw = '', sayAsRaw = '') {
+      const name = (nameRaw || '').trim();
+      if (!name) return false;
+      const newAliases = aliasesRaw
+        .split(',')
+        .map((a) => a.trim())
+        .filter((a) => a && a.toLowerCase() !== name.toLowerCase());
+      const sayAs = (sayAsRaw || '').trim();
+
+      const existingIdx = glossary.findIndex((item) => item.name.toLowerCase() === name.toLowerCase());
+      if (existingIdx >= 0) {
+        const merged = Array.from(new Set([...(glossary[existingIdx].aliases || []), ...newAliases]));
+        const nextSayAs = sayAs || glossary[existingIdx].sayAs || '';
+        glossary[existingIdx] = { name, aliases: merged, sayAs: nextSayAs, updatedAt: Date.now() };
+        // Move updated entry to top so it stays inside Whisper's top-50 prompt window
+        const [moved] = glossary.splice(existingIdx, 1);
+        glossary.unshift(moved);
+      } else {
+        glossary.unshift({ name, aliases: Array.from(new Set(newAliases)), sayAs, updatedAt: Date.now() });
+      }
+      saveGlossary();
+      return true;
+    }
+
+    function renderGlossary() {
+      namesCountBadge.textContent = String(glossary.length);
+      const q = (glossarySearch.value || '').trim().toLowerCase();
+      const filtered = q
+        ? glossary.filter(
+            (item) =>
+              item.name.toLowerCase().includes(q) ||
+              (item.sayAs || '').toLowerCase().includes(q) ||
+              (item.aliases || []).some((a) => a.toLowerCase().includes(q))
+          )
+        : glossary;
+
+      glossaryList.innerHTML = '';
+      if (filtered.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'text-center text-slate-400 text-xs py-6 px-4 leading-relaxed';
+        empty.textContent = q
+          ? 'No matching names or aliases found.'
+          : 'No saved names yet. Add people, towns, or dishes above so Whisper hears them accurately and translation never alters them.';
+        glossaryList.appendChild(empty);
+        return;
+      }
+
+      filtered.forEach((item) => {
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#0b0f17] border border-white/10';
+
+        const info = document.createElement('div');
+        info.className = 'min-w-0 flex-1 cursor-pointer';
+        info.title = 'Tap to edit name or pronunciation';
+        info.addEventListener('click', () => {
+          glossaryNameInput.value = item.name;
+          glossaryAliasInput.value = (item.aliases || []).join(', ');
+          glossarySayAsInput.value = item.sayAs || '';
+          glossarySayAsInput.focus();
+        });
+
+        const title = document.createElement('div');
+        title.className = 'font-bold text-sm text-white truncate';
+        title.textContent = item.name;
+        info.appendChild(title);
+
+        if (item.aliases && item.aliases.length > 0) {
+          const sub = document.createElement('div');
+          sub.className = 'text-[11px] text-slate-400 truncate';
+          sub.textContent = `Aliases: ${item.aliases.join(', ')}`;
+          info.appendChild(sub);
+        }
+
+        if (item.sayAs) {
+          const sayEl = document.createElement('div');
+          sayEl.className = 'inline-block mt-1 px-2 py-0.5 rounded-md bg-blue-500/15 border border-blue-500/30 text-[11px] font-semibold text-blue-300 max-w-full truncate';
+          sayEl.textContent = `Say as: ${item.sayAs}`;
+          info.appendChild(sayEl);
+        }
+
+        const actions = document.createElement('div');
+        actions.className = 'flex items-center gap-1.5 shrink-0';
+
+        const testBtn = document.createElement('button');
+        testBtn.type = 'button';
+        testBtn.className = 'px-2.5 py-1.5 rounded-lg bg-blue-600/20 border border-blue-500/35 text-blue-200 font-bold text-[11px] hover:bg-blue-600/35 active:scale-95 transition cursor-pointer';
+        testBtn.setAttribute('aria-label', `Test pronunciation for ${item.name}`);
+        testBtn.textContent = '▶ Test';
+        testBtn.addEventListener('click', () => {
+          speakText(item.sayAs || item.name, 'en-US', true);
+        });
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'w-7 h-7 rounded-lg bg-red-500/15 text-red-300 font-bold text-base flex items-center justify-center hover:bg-red-500/30 active:scale-90 transition cursor-pointer shrink-0';
+        delBtn.setAttribute('aria-label', `Delete ${item.name}`);
+        delBtn.textContent = '×';
+        delBtn.addEventListener('click', () => {
+          glossary = glossary.filter((g) => g.name.toLowerCase() !== item.name.toLowerCase());
+          saveGlossary();
+        });
+
+        actions.appendChild(testBtn);
+        actions.appendChild(delBtn);
+
+        row.appendChild(info);
+        row.appendChild(actions);
+        glossaryList.appendChild(row);
+      });
+    }
+
+    function escapeRegExp(str) {
+      return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }
+
+    /**
+     * Swap canonical saved names with their custom 'sayAs' phonetic respelling
+     * right before passing text to speechSynthesis. Longest names match first.
+     */
+    function applyPronunciationOverrides(text) {
+      if (!text || !glossary.length) return text;
+      let spoken = text;
+      const entries = glossary
+        .filter((g) => g && g.name && g.sayAs && g.sayAs.trim())
+        .sort((a, b) => b.name.length - a.name.length);
+      for (const entry of entries) {
+        const re = new RegExp(`(?<![\\p{L}\\p{N}_])${escapeRegExp(entry.name)}(?![\\p{L}\\p{N}_])`, 'giu');
+        spoken = spoken.replace(re, entry.sayAs.trim());
+      }
+      return spoken;
+    }
+
+    /**
+     * Build Whisper initial_prompt from top 50 saved names (~224-token limit).
+     */
+    function getWhisperInitialPrompt() {
+      if (!glossary.length) return undefined;
+      return glossary
+        .slice(0, 50)
+        .map((g) => g.name)
+        .join(', ');
+    }
+
+    /**
+     * Step A: Normalize any misheard/misread aliases to their canonical Name.
+     */
+    function normalizeAliases(text) {
+      if (!text || !glossary.length) return text;
+      let out = text;
+      const pairs = [];
+      for (const entry of glossary) {
+        for (const alias of entry.aliases || []) {
+          if (alias) pairs.push({ alias, name: entry.name });
+        }
+      }
+      // Longest aliases first to prevent partial word collisions
+      pairs.sort((a, b) => b.alias.length - a.alias.length);
+      for (const { alias, name } of pairs) {
+        const re = new RegExp(`(?<![\\p{L}\\p{N}_])${escapeRegExp(alias)}(?![\\p{L}\\p{N}_])`, 'giu');
+        out = out.replace(re, name);
+      }
+      return out;
+    }
+
+    /**
+     * Step B: Lock canonical Names into neutral __PN#__ tokens before opus-mt
+     * so proper nouns are never literally translated.
+     */
+    function lockProperNouns(text) {
+      if (!text || !glossary.length) return { masked: text, tokens: [] };
+      let masked = text;
+      const tokens = [];
+      const sorted = [...glossary].sort((a, b) => b.name.length - a.name.length);
+      for (const entry of sorted) {
+        const re = new RegExp(`(?<![\\p{L}\\p{N}_])${escapeRegExp(entry.name)}(?![\\p{L}\\p{N}_])`, 'giu');
+        if (re.test(masked)) {
+          const token = `__PN${tokens.length}__`;
+          tokens.push({ token, name: entry.name });
+          masked = masked.replace(re, token);
+        }
+      }
+      return { masked, tokens };
+    }
+
+    function unlockProperNouns(text, tokens) {
+      if (!text || !tokens.length) return text;
+      let restored = text;
+      for (const { token, name } of tokens) {
+        const re = new RegExp(escapeRegExp(token), 'gi');
+        restored = restored.replace(re, name);
+      }
+      return restored;
+    }
+
+    /**
+     * Helper to jump to the Names tab prefilled from a Voice or Scan transcript.
+     */
+    function openQuickSave(sourceSnippet) {
+      clearNotice();
+      const cleaned = (sourceSnippet || '').replace(/[.,!?;:"()]/g, ' ').trim();
+      const words = cleaned.split(/\s+/).filter(Boolean);
+      const capWord = words.slice(1).find((w) => /^[A-ZÁÉÍÓÚÑ]/.test(w)) || words[0] || '';
+      glossaryNameInput.value = capWord;
+      glossaryAliasInput.value = '';
+      glossarySayAsInput.value = '';
+      switchTab('names');
+      glossaryNameInput.focus();
+      glossaryNameInput.select();
+    }
+
+    voiceQuickSave.addEventListener('click', () => openQuickSave(srcOut.textContent));
+    ocrQuickSave.addEventListener('click', () => openQuickSave(ocrSrc.textContent));
+
+    glossaryTestFormBtn.addEventListener('click', () => {
+      const sample = glossarySayAsInput.value.trim() || glossaryNameInput.value.trim();
+      if (sample) speakText(sample, 'en-US', true);
+    });
+
+    glossaryForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      clearNotice();
+      if (upsertGlossaryEntry(glossaryNameInput.value, glossaryAliasInput.value, glossarySayAsInput.value)) {
+        addLog(`Saved glossary entry: ${glossaryNameInput.value.trim()}`, 'ok');
+        glossaryNameInput.value = '';
+        glossaryAliasInput.value = '';
+        glossarySayAsInput.value = '';
+      }
+    });
+
+    glossarySearch.addEventListener('input', renderGlossary);
+
+    glossaryExportBtn.addEventListener('click', () => {
+      try {
+        const blob = new Blob([JSON.stringify(glossary, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `field-translator-glossary-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      } catch (err) {
+        showNotice(`Export failed: ${err?.message || err}`);
+      }
+    });
+
+    glossaryImportBtn.addEventListener('click', () => glossaryImportFile.click());
+
+    glossaryImportFile.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const imported = JSON.parse(text);
+        if (!Array.isArray(imported)) throw new Error('Invalid glossary JSON array.');
+        let count = 0;
+        for (const item of imported) {
+          if (item && typeof item.name === 'string' && item.name.trim()) {
+            const aliasStr = Array.isArray(item.aliases) ? item.aliases.join(', ') : '';
+            const sayAsStr = typeof item.sayAs === 'string' ? item.sayAs : '';
+            upsertGlossaryEntry(item.name, aliasStr, sayAsStr);
+            count += 1;
+          }
+        }
+        showNotice(`Imported ${count} name${count === 1 ? '' : 's'} into your offline glossary.`);
+        addLog(`Imported ${count} glossary entries.`, 'ok');
+      } catch (err) {
+        showNotice(`Import error: ${err?.message || err}`);
+      } finally {
+        glossaryImportFile.value = '';
+      }
+    });
 
     /**
      * Triple-tap the header title to toggle the hidden Debug Log panel.
@@ -604,12 +1015,13 @@
 
     /**
      * Cache-busting reload button that clears non-model shell caches
-     * while preserving Hugging Face / Transformers.js offline AI models.
+     * while preserving Hugging Face / Transformers.js offline AI models
+     * and localStorage glossary entries.
      */
     updateBtn.addEventListener('click', async () => {
       updateBtn.disabled = true;
       updateBtn.textContent = 'Refreshing…';
-      showNotice('Refreshing UI shell… Cached offline AI models are preserved.');
+      showNotice('Refreshing UI shell… Cached offline AI models and glossary are preserved.');
       addLog('Pulling latest version (cache-busting reload)…');
       try {
         if ('serviceWorker' in navigator) {
@@ -634,7 +1046,7 @@
     });
 
     /**
-     * Start rear camera for Scan Menu tab and stop when switching back to Voice.
+     * Start rear camera for Scan Menu tab and stop when switching away.
      */
     async function startCamera() {
       stopCamera();
@@ -666,21 +1078,20 @@
       camVideo.srcObject = null;
     }
 
-    tabVoice.addEventListener('click', () => {
-      tabVoice.classList.add('active');
-      tabScan.classList.remove('active');
-      panelVoice.classList.add('active');
-      panelScan.classList.remove('active');
-      stopCamera();
-    });
+    function switchTab(target) {
+      tabVoice.classList.toggle('active', target === 'voice');
+      tabScan.classList.toggle('active', target === 'scan');
+      tabNames.classList.toggle('active', target === 'names');
+      panelVoice.classList.toggle('active', target === 'voice');
+      panelScan.classList.toggle('active', target === 'scan');
+      panelNames.classList.toggle('active', target === 'names');
+      if (target === 'scan') startCamera();
+      else stopCamera();
+    }
 
-    tabScan.addEventListener('click', () => {
-      tabScan.classList.add('active');
-      tabVoice.classList.remove('active');
-      panelScan.classList.add('active');
-      panelVoice.classList.remove('active');
-      startCamera();
-    });
+    tabVoice.addEventListener('click', () => switchTab('voice'));
+    tabScan.addEventListener('click', () => switchTab('scan'));
+    tabNames.addEventListener('click', () => switchTab('names'));
 
     camToggleBtn.addEventListener('click', startCamera);
 
@@ -710,7 +1121,7 @@
 
     /**
      * Sequentially load all 4 offline modules:
-     * 1. Whisper Tiny STT (wasm, q8)
+     * 1. Whisper Base STT (wasm, q8)
      * 2. opus-mt-en-es (wasm)
      * 3. opus-mt-es-en (wasm)
      * 4. Tesseract.js v5 worker ('eng+spa')
@@ -729,16 +1140,16 @@
         }
       };
 
-      // 1/4 Whisper Tiny (forced WASM + q8)
+      // 1/4 Whisper Base (forced WASM + q8)
       try {
-        hintEl.textContent = '1/4 Loading Speech Recognition (Whisper Tiny)…';
-        addLog('1/4 Loading onnx-community/whisper-tiny (wasm/q8)...');
-        asr = await pipeline('automatic-speech-recognition', 'onnx-community/whisper-tiny', {
+        hintEl.textContent = '1/4 Loading Speech Recognition (Whisper Base)…';
+        addLog('1/4 Loading onnx-community/whisper-base (wasm/q8)...');
+        asr = await pipeline('automatic-speech-recognition', 'onnx-community/whisper-base', {
           device: 'wasm',
           dtype: 'q8',
           progress_callback: progressCb,
         });
-        addLog('1/4 Whisper Tiny ready.', 'ok');
+        addLog('1/4 Whisper Base ready.', 'ok');
         btnEn.disabled = false;
         btnEs.disabled = false;
       } catch (err) {
@@ -833,12 +1244,12 @@
         window.speechSynthesis.getVoices();
       };
     }
-
-    function speakText(text, langCode) {
+    function speakText(text, langCode, rawMode = false) {
       if (!('speechSynthesis' in window) || !text) return;
       try {
         window.speechSynthesis.cancel();
-        const utter = new SpeechSynthesisUtterance(text);
+        const spokenText = rawMode ? text : applyPronunciationOverrides(text);
+        const utter = new SpeechSynthesisUtterance(spokenText);
         utter.lang = langCode;
         utter.rate = 0.98;
         const voices = window.speechSynthesis.getVoices() || [];
@@ -868,7 +1279,7 @@
 
     /**
      * Snap camera frame, cap width to 1200px, apply high-contrast grayscale boost,
-     * run Tesseract.js OCR, and translate line-by-line (up to 20 lines).
+     * run Tesseract.js OCR, normalize aliases, lock proper nouns, and translate line-by-line.
      */
     scanBtn.addEventListener('click', async () => {
       if (!ocrWorker || !camVideo.videoWidth) {
@@ -877,6 +1288,7 @@
       }
       scanBtn.disabled = true;
       ocrSpeakBtn.disabled = true;
+      ocrQuickSave.classList.add('hidden');
       ocrSrc.textContent = 'Capturing frame…';
       ocrTgt.textContent = '';
       ocrHint.textContent = 'Enhancing contrast for dim menu text…';
@@ -901,13 +1313,15 @@
         ctx.putImageData(imgData, 0, 0);
 
         const { data: { text } } = await ocrWorker.recognize(ocrCanvas);
-        const cleaned = (text || '').replace(/\n{3,}/g, '\n\n').trim();
-        if (!cleaned) {
+        const rawCleaned = (text || '').replace(/\n{3,}/g, '\n\n').trim();
+        if (!rawCleaned) {
           ocrSrc.textContent = 'No text detected.';
           ocrHint.textContent = 'Move closer, hold steady, or add more light.';
           return;
         }
+        const cleaned = normalizeAliases(rawCleaned);
         ocrSrc.textContent = cleaned;
+        ocrQuickSave.classList.remove('hidden');
 
         const translator = ocrDirection === 'en-es' ? enToEs : esToEn;
         if (!translator) {
@@ -920,8 +1334,10 @@
         const lines = cleaned.split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 20);
         const outLines = [];
         for (const line of lines) {
-          const tr = await translator(line);
-          outLines.push((tr?.[0]?.translation_text || line).trim());
+          const { masked, tokens } = lockProperNouns(line);
+          const tr = await translator(masked);
+          const translatedLine = unlockProperNouns((tr?.[0]?.translation_text || masked).trim(), tokens);
+          outLines.push(translatedLine);
         }
         const finalText = outLines.join('\n');
         ocrTgt.textContent = finalText;
@@ -980,7 +1396,8 @@
     }
 
     /**
-     * Offline STT -> Translation -> TTS voice pipeline.
+     * Offline STT (with initial_prompt) -> Alias Normalization ->
+     * Proper-Noun Locking -> Translation -> TTS voice pipeline.
      */
     async function processAudio(blob, direction) {
       if (!blob || blob.size < 400) {
@@ -993,15 +1410,21 @@
       try {
         const audio = await blobToFloat32(blob);
         const srcLang = direction === 'en-es' ? 'english' : 'spanish';
+        const initialPrompt = getWhisperInitialPrompt();
 
-        const sttRes = await asr(audio, { language: srcLang, task: 'transcribe' });
-        const spoken = (sttRes?.text || '').trim();
-        if (!spoken) {
+        const sttOptions = { language: srcLang, task: 'transcribe' };
+        if (initialPrompt) sttOptions.initial_prompt = initialPrompt;
+
+        const sttRes = await asr(audio, sttOptions);
+        const rawSpoken = (sttRes?.text || '').trim();
+        if (!rawSpoken) {
           hintEl.textContent = 'No speech detected. Speak closer to mic.';
           setStatus(enToEs && esToEn && ocrWorker ? 'Offline Ready' : 'Partial Ready', enToEs && esToEn && ocrWorker ? 'ready' : 'loading');
           return;
         }
+        const spoken = normalizeAliases(rawSpoken);
         srcOut.textContent = spoken;
+        voiceQuickSave.classList.remove('hidden');
         addLog(`STT (${srcLang}): "${spoken}"`, 'ok');
 
         const translator = direction === 'en-es' ? enToEs : esToEn;
@@ -1012,8 +1435,9 @@
           return;
         }
 
-        const trRes = await translator(spoken);
-        const translated = (trRes?.[0]?.translation_text || '').trim();
+        const { masked, tokens } = lockProperNouns(spoken);
+        const trRes = await translator(masked);
+        const translated = unlockProperNouns((trRes?.[0]?.translation_text || masked).trim(), tokens);
         tgtOut.textContent = translated;
 
         const targetLang = direction === 'en-es' ? 'es-MX' : 'en-US';
@@ -1093,6 +1517,9 @@
       btn.addEventListener('pointercancel', () => stopRecording(btn));
       btn.addEventListener('lostpointercapture', () => stopRecording(btn));
     }
+
+    // Initialize saved glossary on page load
+    loadGlossary();
   </script>
 </body>
 </html>
